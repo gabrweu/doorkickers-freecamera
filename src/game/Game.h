@@ -199,6 +199,16 @@ extern dk2ml::Field<Vector3> Camera_m_rotAngles;    // degrees (pitch, yaw, roll
 extern dk2ml::Field<bool> Camera_m_beautyMode;
 extern dk2ml::Field<Vector3> Camera_m_beautyAngles; // stock tilt in x, -20..0
 extern dk2ml::Field<Vector3> Camera_m_moveTargets;  // Vector3[kCameraMoveTargets]: use its address
+extern dk2ml::Global<void*> g_pGUIManager;
+extern dk2ml::Field<void*> GUIManager_m_pHoverItem; // GUI::Item* under the cursor, as the game tracks it
+// The top-left trooper cards: GUI::Item* per card and, in parallel, the entity id each shows (0: unused). Profiles_Init
+// makes the cards once per GUI load and later only refills the ids.
+extern dk2ml::Field<uint8_t> GameGUI_m_profiles;      // List<GUI::Item *>
+extern dk2ml::Field<uint8_t> GameGUI_m_profileHumans; // List<unsigned int>
+extern dk2ml::Field<void*> List_Items_m_list;
+extern dk2ml::Field<int> List_Items_m_elements;
+extern dk2ml::Field<void*> List_UInt_m_list;
+extern dk2ml::Field<int> List_UInt_m_elements;
 extern dk2ml::Field<int> Camera_m_moveTargetsNum;
 extern dk2ml::Field<int> Camera_m_moveTargetsIndex;
 constexpr int kCameraMoveTargets = 7;

@@ -184,14 +184,13 @@ bool ApplyDragDelta(POINT cursor, bool look)
     return true;
 }
 
-// While following, a press only stops following.
+// Toggles the locked view, also while following or picking: the follow keeps the pivot on the trooper in either view.
+// Esc, right-click while picking, the wheel and the trooper cards stop following.
 void ReadToggleKey(bool listening)
 {
     bool toggleHeld = KeyDown(g_settings.toggleViewKey);
     bool pressed = listening && toggleHeld && !g_toggleWasDown;
-    if (pressed && Camera_Following()) {
-        Camera_StopFollowing();
-    } else if (pressed) {
+    if (pressed) {
         RequestToggle(true);
     }
     g_toggleWasDown = toggleHeld;

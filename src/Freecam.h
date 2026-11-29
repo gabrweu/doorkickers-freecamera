@@ -41,6 +41,8 @@ void Camera_WheelHoldTilt(int direction); // +1 like cam_tilt_up, -1 like cam_ti
 void Camera_GoToLockedView();
 void Camera_ToggleFollow(); // off: pick a human to follow with a click; on: off
 void Camera_StopFollowing();
+void Camera_FollowEntity(uint32_t id); // follows that human now, gliding onto them (the trooper cards' buttons)
+uint32_t Camera_FollowedId();          // the human followed (Entity_Common::m_id); 0 if none
 bool Camera_Following();     // picking or following
 bool Camera_PickingTrooper(); // waiting for the click
 void Camera_OnMissionStart(); // back to stock, dormant

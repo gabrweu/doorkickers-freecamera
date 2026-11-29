@@ -2,6 +2,9 @@
 // button in both bars, the replay wheel's only in the replay bar. The GUI kit has no checked state, so each toggle is
 // two Buttons and the matching one is shown. XML has no click-outside event, so the hover callbacks track our items and
 // a press anywhere else closes the open wheel.
+#include <algorithm>
+#include <cstdint>
+
 #include "Freecam.h"
 #include "game/Game.h"
 #include "settings/Settings.h"
@@ -106,6 +109,33 @@ constexpr const char* kDialogItem = "#dk2ml_freecam_reset_dialog";
 constexpr const char* kDialogYes = "#dk2ml_freecam_reset_yes";
 
 Wheel* g_openWheel = nullptr;
+
+// A follow badge on each top-left trooper card's portrait (mod/gui/freecam_hud.xml), slot i in card i; in missions and
+// replays (the HUD's replay button stays replay-only).
+constexpr int kCardSlots = 14; // GameGUI::Profiles_Init makes 14 cards
+struct CardSlot {
+    const char* item;
+    const char* offButton;
+    const char* onButton;
+};
+const CardSlot kCardSlots_[kCardSlots] = {
+    {"#dk2ml_freecam_follow_0", "#dk2ml_freecam_follow_0_off", "#dk2ml_freecam_follow_0_on"},
+    {"#dk2ml_freecam_follow_1", "#dk2ml_freecam_follow_1_off", "#dk2ml_freecam_follow_1_on"},
+    {"#dk2ml_freecam_follow_2", "#dk2ml_freecam_follow_2_off", "#dk2ml_freecam_follow_2_on"},
+    {"#dk2ml_freecam_follow_3", "#dk2ml_freecam_follow_3_off", "#dk2ml_freecam_follow_3_on"},
+    {"#dk2ml_freecam_follow_4", "#dk2ml_freecam_follow_4_off", "#dk2ml_freecam_follow_4_on"},
+    {"#dk2ml_freecam_follow_5", "#dk2ml_freecam_follow_5_off", "#dk2ml_freecam_follow_5_on"},
+    {"#dk2ml_freecam_follow_6", "#dk2ml_freecam_follow_6_off", "#dk2ml_freecam_follow_6_on"},
+    {"#dk2ml_freecam_follow_7", "#dk2ml_freecam_follow_7_off", "#dk2ml_freecam_follow_7_on"},
+    {"#dk2ml_freecam_follow_8", "#dk2ml_freecam_follow_8_off", "#dk2ml_freecam_follow_8_on"},
+    {"#dk2ml_freecam_follow_9", "#dk2ml_freecam_follow_9_off", "#dk2ml_freecam_follow_9_on"},
+    {"#dk2ml_freecam_follow_10", "#dk2ml_freecam_follow_10_off", "#dk2ml_freecam_follow_10_on"},
+    {"#dk2ml_freecam_follow_11", "#dk2ml_freecam_follow_11_off", "#dk2ml_freecam_follow_11_on"},
+    {"#dk2ml_freecam_follow_12", "#dk2ml_freecam_follow_12_off", "#dk2ml_freecam_follow_12_on"},
+    {"#dk2ml_freecam_follow_13", "#dk2ml_freecam_follow_13_off", "#dk2ml_freecam_follow_13_on"},
+};
+bool g_slotWired[kCardSlots] = {};
+bool g_slotsGaveUp = false;
 void* g_hovered = nullptr; // our item under the cursor
 void* g_heldSlice = nullptr; // a held tilt slice
 
@@ -116,7 +146,7 @@ struct FoundItem {
     void* item;
 };
 
-constexpr int kMaxFoundItems = 40;
+constexpr int kMaxFoundItems = 96; // the HUD buttons, wheels and dialog, and 3 per card slot
 FoundItem g_found[kMaxFoundItems];
 int g_foundCount = 0;
 
@@ -134,6 +164,35 @@ void* Item(const char* name, void* under = nullptr)
         g_found[g_foundCount++] = {name, item};
     }
     return item;
+}
+
+// The hover callbacks can miss an end: a toggle swaps its Buttons under the cursor, and if the cursor leaves before the
+// shown one gets a hover, no end ever comes for g_hovered. The game's own hover item has the last word: ours if it is
+// inside a wheel or a HUD button (the hidden Button right after a swap still is). Without those names, the callbacks.
+bool GameHoversOurs()
+{
+    void* manager = game::GUIManager_m_pHoverItem.Resolved() ? *game::g_pGUIManager : nullptr;
+    if (!manager) {
+        return g_hovered != nullptr;
+    }
+    for (void* item = game::GUIManager_m_pHoverItem(manager); item; item = dk2ml::gui::Parent(game::api, item)) {
+        for (const Wheel* w : kWheels) {
+            if (w->wired && item == Item(w->item)) {
+                return true;
+            }
+        }
+        for (const HudButton& button : g_buttons) {
+            if (!button.gaveUp && item == Item(button.containerItem)) {
+                return true;
+            }
+        }
+        for (int i = 0; i < kCardSlots; ++i) {
+            if (g_slotWired[i] && item == Item(kCardSlots_[i].item)) {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 // --- the wheels ---
@@ -295,6 +354,10 @@ void ToggleClicked(void*, float, float, void* user)
 
     const WheelToggle& t = *static_cast<const WheelToggle*>(user);
     t.flip();
+    if (Camera_PickingTrooper()) {
+        CloseWheel(); // the next click picks: nothing of ours under the cursor
+        return;
+    }
 
     // The hidden Button gets no hover end, and the cursor is on its replacement.
     void* wheel = Item(t.wheel->item);
@@ -362,8 +425,8 @@ void WireWheel(Wheel& w)
 // A press away from our items closes the open wheel, except the middle button, which pans.
 void UpdateWheels()
 {
-    // a hidden Button gets no hover end
-    if (g_hovered && !dk2ml::gui::IsShown(game::api, g_hovered)) {
+    // a hidden Button gets no hover end, and a swapped toggle may get none either
+    if (g_hovered && (!dk2ml::gui::IsShown(game::api, g_hovered) || !GameHoversOurs())) {
         g_hovered = nullptr;
     }
 
@@ -453,6 +516,117 @@ void Sync(const HudButton& b, void* container)
     ShowIfChanged(Item(b.offButton, container), !on);
 }
 
+// --- the trooper card buttons ---
+
+// The cards and the entity id each shows; false while editing or deploying, or without the names.
+bool ReadCards(void*** cards, const uint32_t** ids, int* count)
+{
+    void* gui = *game::g_pGameGUI;
+    bool names = game::GameGUI_m_profiles.Resolved() && game::GameGUI_m_profileHumans.Resolved() &&
+                 game::List_Items_m_list.Resolved() && game::List_Items_m_elements.Resolved() &&
+                 game::List_UInt_m_list.Resolved() && game::List_UInt_m_elements.Resolved();
+    if (!gui || !names || game::Editing() || game::Deploying()) {
+        return false;
+    }
+    void* cardList = &game::GameGUI_m_profiles(gui);
+    void* idList = &game::GameGUI_m_profileHumans(gui);
+    *cards = static_cast<void**>(game::List_Items_m_list(cardList));
+    *ids = static_cast<const uint32_t*>(game::List_UInt_m_list(idList));
+    *count = std::min({game::List_Items_m_elements(cardList), game::List_UInt_m_elements(idList), kCardSlots});
+    return *cards && *ids && *count > 0;
+}
+
+// The id on card i now (they're refilled as the list scrolls and troopers change), or 0.
+uint32_t CardId(int i)
+{
+    void** cards = nullptr;
+    const uint32_t* ids = nullptr;
+    int count = 0;
+    return ReadCards(&cards, &ids, &count) && i < count ? ids[i] : 0;
+}
+
+void CardSlotClicked(void*, float, float, void* user)
+{
+    int i = static_cast<int>(reinterpret_cast<intptr_t>(user));
+    uint32_t id = CardId(i);
+    if (id == 0) {
+        return;
+    }
+    if (Camera_FollowedId() == id) {
+        Camera_StopFollowing();
+    } else {
+        Camera_FollowEntity(id);
+    }
+
+    // the shown Button swaps under the cursor; the hidden one gets no hover end
+    const CardSlot& s = kCardSlots_[i];
+    void* slot = Item(s.item);
+    bool on = Camera_FollowedId() == id;
+    ShowIfChanged(Item(s.onButton, slot), on);
+    ShowIfChanged(Item(s.offButton, slot), !on);
+    g_hovered = Item(on ? s.onButton : s.offButton, slot);
+}
+
+bool WireCardSlot(int i, void* slot)
+{
+    const DK2ML_API* api = game::api;
+    void* user = reinterpret_cast<void*>(static_cast<intptr_t>(i));
+    for (const char* name : {kCardSlots_[i].offButton, kCardSlots_[i].onButton}) {
+        void* button = Item(name, slot);
+        bool wired = button && dk2ml::gui::OnAction(api, button, game::EVENT_CLICK.Get(), CardSlotClicked, user) &&
+                     dk2ml::gui::OnAction(api, button, game::EVENT_CURSOR_HOVER.Get(), Hovered) &&
+                     dk2ml::gui::OnAction(api, button, game::EVENT_CURSOR_HOVER_END.Get(), HoverEnded);
+        if (!wired) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Every frame: each card that shows a trooper gets its slot, "on" for the one followed.
+void UpdateCardSlots()
+{
+    if (g_slotsGaveUp) {
+        return;
+    }
+    void** cards = nullptr;
+    const uint32_t* ids = nullptr;
+    int count = 0;
+    bool haveCards = ReadCards(&cards, &ids, &count);
+    uint32_t followed = Camera_FollowedId();
+
+    for (int i = 0; i < kCardSlots; ++i) {
+        const CardSlot& s = kCardSlots_[i];
+        void* slot = Item(s.item);
+        if (!slot) {
+            return; // not loaded yet, or the mod is disabled
+        }
+        uint32_t id = haveCards && i < count ? ids[i] : 0;
+        bool show = id != 0 && cards[i] && game::FindHuman(id);
+        if (show && dk2ml::gui::Parent(game::api, slot) != cards[i]) {
+            if (!dk2ml::gui::AddChild(game::api, cards[i], slot)) {
+                game::api->Log("failed to put %s on trooper card %d: no follow buttons on the cards", s.item, i);
+                g_slotsGaveUp = true;
+                return;
+            }
+        }
+        if (show && !g_slotWired[i]) {
+            if (!WireCardSlot(i, slot)) {
+                game::api->Log("failed to wire %s: no follow buttons on the cards", s.item);
+                g_slotsGaveUp = true;
+                return;
+            }
+            g_slotWired[i] = true;
+        }
+        ShowIfChanged(slot, show);
+        if (show) {
+            bool on = followed == id;
+            ShowIfChanged(Item(s.onButton, slot), on);
+            ShowIfChanged(Item(s.offButton, slot), !on);
+        }
+    }
+}
+
 } // namespace
 
 void HudButton_OnGuiLoaded()
@@ -470,6 +644,10 @@ void HudButton_OnGuiLoaded()
     }
     g_openWheel = nullptr;
     g_hovered = nullptr;
+    for (bool& wired : g_slotWired) {
+        wired = false;
+    }
+    g_slotsGaveUp = false;
 }
 
 bool HudButton_DialogOpen()
@@ -480,7 +658,7 @@ bool HudButton_DialogOpen()
 
 bool HudButton_PointerOnOurs()
 {
-    return g_hovered != nullptr;
+    return g_hovered != nullptr && GameHoversOurs();
 }
 
 void HudButton_Update()
@@ -509,4 +687,5 @@ void HudButton_Update()
         }
     }
     UpdateWheels();
+    UpdateCardSlots();
 }

@@ -67,19 +67,41 @@ bool Project(void* client, Vector3 p, float out[2])
     return std::isfinite(out[0]) && std::isfinite(out[1]);
 }
 
-// The cursor in ConvertMapToScreenCoords' space: its map point projected back, so the two functions' conventions
-// don't need to match.
+// The cursor in Project's space: viewport pixels with y up, the viewport spanning (vp[0] + vp[2]) x (vp[1] + vp[3]) as
+// ProjectToScreen scales them. Not through ConvertScreenToMapCoords and back: in 1.13 that casts its ray from
+// Camera::m_actualPos onto the plane y = 0, which lands hundreds of pixels off when that isn't the rendered eye or the
+// plane is behind the camera (orbit, tilt, the locked view).
 bool CursorOnScreen(void* client, float out[2])
 {
     HWND window = GameWindow();
     POINT cursor;
-    if (!window || !GetCursorPos(&cursor) || !ScreenToClient(window, &cursor)) {
+    RECT rect;
+    if (!window || !GetCursorPos(&cursor) || !ScreenToClient(window, &cursor) || !GetClientRect(window, &rect)) {
+        return false;
+    }
+    float width = static_cast<float>(rect.right - rect.left);
+    float height = static_cast<float>(rect.bottom - rect.top);
+    if (width <= 0 || height <= 0) {
         return false;
     }
 
-    Vector3 hit;
-    game::GameClient_ConvertScreenToMapCoords(client, &hit, static_cast<float>(cursor.x), static_cast<float>(cursor.y));
-    return Finite(hit) && Project(client, hit, out);
+    const int* viewport = &game::GameClient_m_viewport(client);
+    float viewportWidth = static_cast<float>(viewport[0] + viewport[2]);
+    float viewportHeight = static_cast<float>(viewport[1] + viewport[3]);
+    out[0] = static_cast<float>(cursor.x) * viewportWidth / width;
+    out[1] = (height - static_cast<float>(cursor.y)) * viewportHeight / height;
+    return true;
+}
+
+// In front of the camera: a point behind it projects mirrored onto the screen. The view matrix is row-major
+// [R | -R*eye] (game/Game.h), so R's third row times (p - eye) is the depth up to a sign, which Forward gives.
+bool InFront(void* camera, Vector3 p)
+{
+    const float* m = &game::Camera_m_matView(camera);
+    Vector3 row = {m[8], m[9], m[10]};
+    float depth = row.x * p.x + row.y * p.y + row.z * p.z + m[11];
+    float sign = Dot(row, Forward(camera)) >= 0 ? 1.0f : -1.0f;
+    return depth * sign > 0;
 }
 
 float DistanceToSegment(const float p[2], const float a[2], const float b[2])
@@ -92,19 +114,23 @@ float DistanceToSegment(const float p[2], const float a[2], const float b[2])
     return std::sqrt(dx * dx + dy * dy);
 }
 
-// The visible human nearest the cursor on screen, or null.
-void* HumanAtCursor(void* client)
+// The visible human nearest the cursor on screen, or null. nearest: that distance in pixels for any visible human,
+// within the pick radius or not; -1 if there was none (or no cursor).
+void* HumanAtCursor(void* client, float* nearest)
 {
+    *nearest = -1.0f;
     const int* viewport = &game::GameClient_m_viewport(client);
     float cursor[2];
     if (viewport[3] <= 0 || !CursorOnScreen(client, cursor)) {
         return nullptr;
     }
 
+    void* camera = game::Camera(client);
     void* humans[kMaxHumans];
     int n = game::Humans(humans, kMaxHumans);
     void* best = nullptr;
-    float bestDistance = kPickRadius * viewport[3];
+    float bestMargin = 0; // how far inside its pick radius the best one is
+    float minRadius = kPickRadius * viewport[3];
     for (int i = 0; i < n; ++i) {
         if (game::Entity_Client_m_bHiddenInFOW(humans[i])) {
             continue;
@@ -114,14 +140,20 @@ void* HumanAtCursor(void* client)
         Vector3 head = Add(feet, {0, kHumanHeight, 0});
         float a[2];
         float b[2];
-        if (!Project(client, feet, a) || !Project(client, head, b)) {
+        if (!InFront(camera, feet) || !Project(client, feet, a) || !Project(client, head, b)) {
             continue;
         }
 
+        // a trooper drawn large (zoomed in, or seen from the side) counts wherever they're clicked
+        float dx = b[0] - a[0], dy = b[1] - a[1];
+        float radius = std::max(minRadius, 0.5f * std::sqrt(dx * dx + dy * dy));
         float distance = DistanceToSegment(cursor, a, b);
-        if (distance < bestDistance) {
+        if (*nearest < 0 || distance < *nearest) {
+            *nearest = distance;
+        }
+        if (distance < radius && radius - distance > bestMargin) {
             best = humans[i];
-            bestDistance = distance;
+            bestMargin = radius - distance;
         }
     }
     return best;
@@ -158,10 +190,23 @@ void UpdatePicking(void* client)
         Camera_StopFollowing();
         return;
     }
-    bool click = primaryPressed && g_pickArmed && !HudButton_PointerOnOurs();
-    void* human = click ? HumanAtCursor(client) : nullptr;
+    if (!primaryPressed || !g_pickArmed) {
+        return;
+    }
+    if (HudButton_PointerOnOurs()) {
+        game::api->Log("follow: click ignored, the cursor is on freecam's HUD");
+        return;
+    }
+    float nearest = -1.0f;
+    void* human = HumanAtCursor(client, &nearest);
     if (human) {
         StartFollowing(human);
+    } else if (nearest < 0) {
+        game::api->Log("follow: click missed, no visible human (or no cursor point)");
+    } else {
+        const int* viewport = &game::GameClient_m_viewport(client);
+        game::api->Log("follow: click missed, the nearest visible human is %.0f px away (pick radius %.0f px)", nearest,
+                       kPickRadius * viewport[3]);
     }
 }
 
@@ -258,6 +303,19 @@ void Camera_ToggleFollow()
     } else {
         Camera_StopFollowing();
     }
+}
+
+void Camera_FollowEntity(uint32_t id)
+{
+    g_mode = Mode::Following;
+    g_targetId = id;
+    g_hasTarget = false; // the next frame glides onto them from the current view
+    game::api->Log("follow: following entity %u (trooper card)", id);
+}
+
+uint32_t Camera_FollowedId()
+{
+    return g_mode == Mode::Following ? g_targetId : 0;
 }
 
 void Camera_StopFollowing()
