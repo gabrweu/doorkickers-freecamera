@@ -1,4 +1,4 @@
-# The HUD button (stock HUD toggle style) and the camera wheel (action wheel style) into mod/textures/hud, as
+# The HUD buttons (stock HUD toggle style) and the wheels (action wheel style) into mod/textures/hud, as
 # uncompressed 32-bit BGRA DDS like the stock textures. -PreviewDir also writes a PNG sheet.
 param([string]$PreviewDir)
 
@@ -189,7 +189,40 @@ function Glyph-LockTilt($g, $cx, $cy, $k, $color, [bool]$closed) {
     Glyph-Padlock $g ($cx + 10 * $k) $cy $k $color $closed
 }
 
-# --- the lock toggle ---
+# a film camera: a body with a lens on its right and two reels on top
+function Glyph-Replay($g, $cx, $cy, $k, $color) {
+    $brush = New-Object Drawing.SolidBrush $color
+    $pen = New-Object Drawing.Pen $color, (Px (3 * $k))
+    $y = $cy + 2.5 * $k # the whole glyph spans -12.5..12.5 around it
+    $g.FillRectangle($brush, (Px ($cx - 15 * $k)), (Px ($y - 3 * $k)), (Px (20 * $k)), (Px (13 * $k)))
+    $g.FillPolygon($brush, [Drawing.PointF[]]@(
+        (Pt ($cx + 4 * $k) ($y + 3.5 * $k)), (Pt ($cx + 16 * $k) ($y - 2 * $k)), (Pt ($cx + 16 * $k) ($y + 9 * $k))))
+    $r = 5.5 * $k
+    foreach ($x in ($cx - 10 * $k), ($cx + 1 * $k)) {
+        $g.DrawEllipse($pen, (Px ($x - $r)), (Px ($y - 9.5 * $k - $r)), (Px (2 * $r)), (Px (2 * $r)))
+    }
+}
+
+# follow: a head and shoulders inside four corner brackets (a camera frame)
+function Glyph-Follow($g, $cx, $cy, $k, $color) {
+    $brush = New-Object Drawing.SolidBrush $color
+    $pen = New-Object Drawing.Pen $color, (Px (3 * $k))
+    $pen.LineJoin = 'Round'
+    $pen.StartCap = 'Round'; $pen.EndCap = 'Round'
+    $half = 16 * $k; $arm = 8 * $k
+    foreach ($sx in -1, 1) {
+        foreach ($sy in -1, 1) {
+            $x = $cx + $sx * $half; $y = $cy + $sy * $half
+            $g.DrawLines($pen, [Drawing.PointF[]]@(
+                (Pt ($x - $sx * $arm) $y), (Pt $x $y), (Pt $x ($y - $sy * $arm))))
+        }
+    }
+    $r = 5 * $k
+    $g.FillEllipse($brush, (Px ($cx - $r)), (Px ($cy - 5 * $k - $r)), (Px (2 * $r)), (Px (2 * $r)))
+    $g.FillPie($brush, (Px ($cx - 10 * $k)), (Px ($cy + 2 * $k)), (Px (20 * $k)), (Px (18 * $k)), 180, 180)
+}
+
+# --- the HUD toggle ---
 
 # One arc segment of the toggle's outer ring, between two radii.
 function Segment($c, $startDeg, $sweepDeg) {
@@ -201,8 +234,9 @@ function Segment($c, $startDeg, $sweepDeg) {
     return $path
 }
 
-# $hover: cream disc with a dark glyph. $on: the orange glow (normal) or an orange glyph (hover).
-function Draw-Toggle([bool]$on, [bool]$hover) {
+# $glyph: a scriptblock drawing around the center. $hover: cream disc with a dark glyph. $on: the orange glow (normal)
+# or an orange glyph (hover).
+function Draw-Toggle($glyph, [bool]$on, [bool]$hover) {
     $canvas = New-Canvas $toggleSize $toggleSize
     $g = $canvas.Graphics
     $c = $toggleSize / 2
@@ -246,7 +280,7 @@ function Draw-Toggle([bool]$on, [bool]$hover) {
     if ($hover) {
         $glyphColor = if ($on) { $orangeGlyph } else { $dark }
     }
-    Glyph-Lock $g $c $c 1 $glyphColor
+    & $glyph $g $c $c 1 $glyphColor
     return Finish-Canvas $canvas
 }
 
@@ -344,21 +378,29 @@ $slices = [ordered]@{
     'tilt_down'    = { param($g, $x, $y, $k, $color) Glyph-Tilt $g $x $y $k $color -1 }
 }
 
-$images = [ordered]@{
-    'dk2ml_freecam_lock_off_normal' = Draw-Toggle $false $false
-    'dk2ml_freecam_lock_off_hover'  = Draw-Toggle $false $true
-    'dk2ml_freecam_lock_on_normal'  = Draw-Toggle $true $false
-    'dk2ml_freecam_lock_on_hover'   = Draw-Toggle $true $true
+# the HUD buttons, off and on (orange glow)
+$buttons = [ordered]@{
+    'lock'   = { param($g, $x, $y, $k, $color) Glyph-Lock $g $x $y $k $color }
+    'replay' = { param($g, $x, $y, $k, $color) Glyph-Replay $g $x $y $k $color }
+}
+$images = [ordered]@{}
+foreach ($name in $buttons.Keys) {
+    foreach ($on in $false, $true) {
+        $state = if ($on) { 'on' } else { 'off' }
+        $images["dk2ml_freecam_${name}_${state}_normal"] = Draw-Toggle $buttons[$name] $on $false
+        $images["dk2ml_freecam_${name}_${state}_hover"] = Draw-Toggle $buttons[$name] $on $true
+    }
 }
 foreach ($name in $slices.Keys) {
     $images["dk2ml_freecam_wheel_${name}_normal"] = Draw-Slice $slices[$name] $false
     $images["dk2ml_freecam_wheel_${name}_hover"] = Draw-Slice $slices[$name] $true
 }
 
-# the outer row's toggles, off (open padlock) and on (closed padlock, orange glow); the last argument is "closed"
+# the wheels' toggles, off and on (orange glow; the padlocks close); the last argument is "closed"
 $toggles = [ordered]@{
     'lockrot'  = { param($g, $x, $y, $k, $color, $closed) Glyph-LockRotation $g $x $y $k $color $closed }
     'locktilt' = { param($g, $x, $y, $k, $color, $closed) Glyph-LockTilt $g $x $y $k $color $closed }
+    'follow'   = { param($g, $x, $y, $k, $color) Glyph-Follow $g $x $y $k $color }
 }
 foreach ($name in $toggles.Keys) {
     foreach ($on in $false, $true) {

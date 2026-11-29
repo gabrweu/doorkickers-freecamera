@@ -1,5 +1,5 @@
 // Upright map icons while engaged. GameRenderer::RenderPaths builds them as flat quads, mostly in helpers without a
-// symbol, so the hooks scope to it.
+// symbol, so the hooks scope to it (in 1.13, to GameRenderer::RenderSceneUI, which inlines it).
 // - Axis-aligned quads get the screen's axes for their UpdateRenderData call (world X -> right, Z -> up), centered
 //   where they were, so clicks still match. Oriented quads and ground markers stay flat.
 // - The status column's perspective correction assumes the stock camera, so it's skipped and the badges are laid out
@@ -206,6 +206,13 @@ void RenderPathsPost(DK2ML_Regs*, void*)
     g_inRenderPaths = false;
 }
 
+// 1.13: RenderSceneUI (RenderPathsPre/Post) inlines RenderPaths; RenderSniperTarget comes after the paths.
+int RenderSniperTargetPre(DK2ML_Regs*, void*)
+{
+    g_inRenderPaths = false;
+    return DK2ML_CALL_ORIGINAL;
+}
+
 // Vector2 GameClient::ConvertMapToScreenCoords(Vector3) const: result pointer in rdx, point pointer in r8. In
 // RenderPaths it's called only for the status column: the anchor, then the same X/Z at the badges' height.
 enum ProjectionCall : uint64_t { kUntouched, kFirst, kSecond };
@@ -364,8 +371,13 @@ void Icons_OnMissionStart()
 bool Icons_Hook(const DK2ML_API* api)
 {
     using namespace game;
-    return dk2ml::Hook(api, GameRenderer_RenderPaths, RenderPathsPre, RenderPathsPost) &&
-           dk2ml::Hook(api, GameClient_ConvertMapToScreenCoords, ConvertMapToScreenCoordsPre,
-                       ConvertMapToScreenCoordsPost) &&
-           dk2ml::Hook(api, RenderObject2D_UpdateRenderData, UpdateRenderDataPre, UpdateRenderDataPost);
+    bool paths = GameRenderer_RenderPaths // 1.12
+                     ? dk2ml::Hook(api, GameRenderer_RenderPaths, RenderPathsPre, RenderPathsPost) &&
+                           dk2ml::Hook(api, GameClient_ConvertMapToScreenCoords, ConvertMapToScreenCoordsPre,
+                                       ConvertMapToScreenCoordsPost)
+                     // 1.13 (game/Game.h): no status column correction to even out, so no anchor: IsStatusBadge is
+                     // false and the badges are upright icons like the rest
+                     : dk2ml::Hook(api, GameRenderer_RenderSceneUI, RenderPathsPre, RenderPathsPost) &&
+                           dk2ml::Hook(api, GameRenderer_RenderSniperTarget, RenderSniperTargetPre);
+    return paths && dk2ml::Hook(api, RenderObject2D_UpdateRenderData, UpdateRenderDataPre, UpdateRenderDataPost);
 }

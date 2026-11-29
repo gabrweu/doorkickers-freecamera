@@ -27,9 +27,17 @@ bool g_dragging = false;
 POINT g_dragAnchor = {};
 bool g_dragLook = false;
 
-// The game never calls SetCursor, so the window class cursor shows. A drag swaps it.
+// The game never calls SetCursor, so the window class cursor shows. A drag and pick mode swap it; the stock one is
+// saved once, so they can't restore each other's.
+enum class CursorKind {
+    Stock,
+    Drag,
+    Pick,
+};
+
 HWND g_cursorWindow = nullptr;
 HCURSOR g_savedClassCursor = nullptr;
+CursorKind g_cursor = CursorKind::Stock;
 
 bool g_toggleWasDown = false;
 bool g_rotateLeftWasDown = false;
@@ -98,28 +106,47 @@ void ScreenAxes(void* camera, Vector3& right, Vector3& up)
     up = {-right.z, 0, right.x};
 }
 
-void BeginDragCursor()
+void SetCursorKind(CursorKind kind)
 {
-    g_cursorWindow = GameWindow();
-    if (!g_cursorWindow) {
+    if (kind == g_cursor) {
         return;
     }
+    bool fromStock = g_cursor == CursorKind::Stock;
+    if (fromStock) {
+        g_cursorWindow = GameWindow();
+        if (!g_cursorWindow) {
+            return;
+        }
+    }
 
-    HCURSOR dragCursor = g_settings.hideCursorWhileDragging ? nullptr : LoadCursorW(nullptr, IDC_SIZEALL);
-    g_savedClassCursor = reinterpret_cast<HCURSOR>(
-        SetClassLongPtrW(g_cursorWindow, GCLP_HCURSOR, reinterpret_cast<LONG_PTR>(dragCursor)));
-    SetCursor(dragCursor);
+    HCURSOR cursor = g_savedClassCursor;
+    if (kind == CursorKind::Drag) {
+        cursor = g_settings.hideCursorWhileDragging ? nullptr : LoadCursorW(nullptr, IDC_SIZEALL);
+    } else if (kind == CursorKind::Pick) {
+        cursor = LoadCursorW(nullptr, IDC_CROSS);
+    }
+    auto previous =
+        reinterpret_cast<HCURSOR>(SetClassLongPtrW(g_cursorWindow, GCLP_HCURSOR, reinterpret_cast<LONG_PTR>(cursor)));
+    if (fromStock) {
+        g_savedClassCursor = previous;
+    }
+    SetCursor(cursor);
+
+    if (kind == CursorKind::Stock) {
+        g_cursorWindow = nullptr;
+    }
+    g_cursor = kind;
 }
 
-void EndDragCursor()
+void UpdateCursor()
 {
-    if (!g_cursorWindow) {
-        return;
+    if (g_dragging) {
+        SetCursorKind(CursorKind::Drag);
+    } else if (Camera_PickingTrooper()) {
+        SetCursorKind(CursorKind::Pick);
+    } else {
+        SetCursorKind(CursorKind::Stock);
     }
-
-    SetClassLongPtrW(g_cursorWindow, GCLP_HCURSOR, reinterpret_cast<LONG_PTR>(g_savedClassCursor));
-    SetCursor(g_savedClassCursor);
-    g_cursorWindow = nullptr;
 }
 
 // the next multiple of step in that direction
@@ -157,10 +184,14 @@ bool ApplyDragDelta(POINT cursor, bool look)
     return true;
 }
 
+// While following, a press only stops following.
 void ReadToggleKey(bool listening)
 {
     bool toggleHeld = KeyDown(g_settings.toggleViewKey);
-    if (listening && toggleHeld && !g_toggleWasDown) {
+    bool pressed = listening && toggleHeld && !g_toggleWasDown;
+    if (pressed && Camera_Following()) {
+        Camera_StopFollowing();
+    } else if (pressed) {
         RequestToggle(true);
     }
     g_toggleWasDown = toggleHeld;
@@ -179,7 +210,6 @@ bool ReadDrag(bool inputAllowed)
         if (!g_dragging) {
             g_dragging = true;
             g_dragAnchor = cursor;
-            BeginDragCursor();
         } else {
             steering |= ApplyDragDelta(cursor, lookHeld);
         }
@@ -195,7 +225,6 @@ bool ReadDrag(bool inputAllowed)
             }
         }
         g_dragging = false;
-        EndDragCursor();
     }
     return steering;
 }
@@ -321,6 +350,7 @@ void ReadInput(int dt)
     if (turnLocked) {
         KeepLockedHeading();
     }
+    UpdateCursor();
 }
 
 void CursorToScreenCenter()
@@ -360,10 +390,8 @@ void ResetInput()
     g_wheelReset = false;
     g_wheelTilt = 0;
 
-    if (g_dragging) {
-        g_dragging = false;
-        EndDragCursor();
-    }
+    g_dragging = false;
+    UpdateCursor();
 }
 
 } // namespace cam

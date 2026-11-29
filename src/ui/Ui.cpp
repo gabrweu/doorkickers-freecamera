@@ -2,6 +2,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <string>
 
@@ -11,6 +12,8 @@
 #include "settings/Settings.h"
 
 namespace {
+
+namespace imgui = game::imgui;
 
 int* g_rebindSlot = nullptr;
 bool g_keysHeldAtRebindStart[256] = {};
@@ -52,18 +55,74 @@ std::string KeyName(int vk)
 
 bool Button(const char* label)
 {
-    return game::imgui::ButtonEx(label, ImVec2{0, 0}, 0);
+    if (imgui::Button) {
+        return imgui::Button(label, ImVec2{0, 0});
+    }
+    return imgui::ButtonEx(label, ImVec2{0, 0}, 0);
 }
 
+// Ctrl+click can type a value out of range.
 bool Slider(const char* label, float* v, Range range, const char* format, int flags = 0)
 {
-    return game::imgui::SliderScalar(label, static_cast<int>(game::imgui::ImGuiDataType_Float.Get()), v, &range.min,
-                                     &range.max, format, flags);
+    bool changed = imgui::SliderScalar(label, static_cast<int>(imgui::ImGuiDataType_Float.Get()), v, &range.min,
+                                       &range.max, format, flags);
+    *v = std::clamp(*v, range.min, range.max);
+    return changed;
 }
 
 void Separator()
 {
-    game::imgui::SeparatorEx(static_cast<int>(game::imgui::ImGuiSeparatorFlags_Horizontal.Get()));
+    if (imgui::Separator) {
+        imgui::Separator();
+        return;
+    }
+    imgui::SeparatorEx(static_cast<int>(imgui::ImGuiSeparatorFlags_Horizontal.Get()));
+}
+
+constexpr ImVec4 kAccent{0.976f, 0.482f, 0.012f, 1.0f}; // the HUD button's "on" orange
+constexpr float kIndent = 10.0f;
+constexpr int kStyleVars = 7; // PushStyle's count
+
+int StyleVar(const dk2ml::Enum& var)
+{
+    return static_cast<int>(var.Get());
+}
+
+// Around Begin..End (Begin reads WindowPadding), so other windows keep their style.
+void PushStyle()
+{
+    imgui::PushStyleVarVec2(StyleVar(imgui::ImGuiStyleVar_WindowPadding), {14.0f, 12.0f});
+    imgui::PushStyleVarVec2(StyleVar(imgui::ImGuiStyleVar_FramePadding), {8.0f, 4.0f});
+    imgui::PushStyleVarVec2(StyleVar(imgui::ImGuiStyleVar_ItemSpacing), {8.0f, 5.0f});
+    imgui::PushStyleVarVec2(StyleVar(imgui::ImGuiStyleVar_ItemInnerSpacing), {6.0f, 4.0f});
+    imgui::PushStyleVarFloat(StyleVar(imgui::ImGuiStyleVar_WindowRounding), 6.0f);
+    imgui::PushStyleVarFloat(StyleVar(imgui::ImGuiStyleVar_FrameRounding), 4.0f);
+    imgui::PushStyleVarFloat(StyleVar(imgui::ImGuiStyleVar_GrabRounding), 4.0f);
+}
+
+void PopStyle()
+{
+    imgui::PopStyleVar(kStyleVars);
+}
+
+void BeginSection(const char* title)
+{
+    imgui::Spacing();
+    Separator();
+    imgui::Spacing();
+    imgui::TextColored(kAccent, "%s", title);
+    imgui::Indent(kIndent);
+}
+
+void EndSection()
+{
+    imgui::Unindent(kIndent);
+}
+
+// No EndTabItem needed: NoPushId.
+bool BeginTab(const char* label)
+{
+    return imgui::BeginTabItem(label, nullptr, static_cast<int>(imgui::ImGuiTabItemFlags_NoPushId.Get()));
 }
 
 // bindings hold the generic modifier, not the left/right one
@@ -114,11 +173,13 @@ void UpdateRebind()
 void KeyRow(const char* label, int* slot)
 {
     if (g_rebindSlot == slot) {
-        game::imgui::Text("%s: press a key or mouse button (Esc cancels)...", label);
+        imgui::Text("%s: press a key or mouse button (Esc cancels)...", label);
         return;
     }
 
-    game::imgui::Text("%s: %s", label, KeyName(*slot).c_str());
+    imgui::AlignTextToFramePadding();
+    imgui::Text("%s: %s", label, KeyName(*slot).c_str());
+    imgui::SameLine(0.0f, -1.0f);
     char button[96];
     sprintf_s(button, "Change##%s", label);
     if (Button(button) && !g_rebindSlot) {
@@ -131,86 +192,128 @@ void KeyRow(const char* label, int* slot)
 
 void DrawStatus()
 {
-    game::imgui::Text("Rotation %.0f deg, tilt %.0f deg", Camera_Yaw(), Camera_Tilt());
+    BeginSection("Status");
+    imgui::Text("Rotation %.0f deg, tilt %.0f deg", Camera_Yaw(), Camera_Tilt());
 
     float orbitDistance = 0;
     if (game::Deploying()) {
-        game::imgui::TextDisabled("troop placement: stock camera until the mission starts");
+        imgui::TextDisabled("troop placement: stock camera until the mission starts");
     } else if (!Camera_Engaged()) {
-        game::imgui::TextDisabled("dormant: stock camera until you use a freecam control");
+        imgui::TextDisabled("dormant: stock camera until you use a freecam control");
     } else if (Camera_Orbit(&orbitDistance)) {
-        game::imgui::TextDisabled("orbit: distance %.1f", orbitDistance);
+        imgui::TextDisabled("orbit: distance %.1f", orbitDistance);
     } else {
-        game::imgui::TextDisabled("orbit: idle");
+        imgui::TextDisabled("orbit: idle");
     }
 
     if (Button("Toggle locked / unlocked view")) {
         Camera_ToggleView();
     }
+    EndSection();
 }
 
-bool DrawMouseAndViewSettings()
+bool DrawMouseTab()
 {
     Settings& s = g_settings;
     bool changed = false;
 
+    BeginSection("Drags");
     changed |= Slider("Mouse sensitivity", &s.mouseSensitivity, kMouseSensitivityRange, "%.2fx");
-    changed |= game::imgui::Checkbox("Reverse orbit drag (rotate/tilt)", &s.reverseOrbitDrag);
-    changed |= game::imgui::Checkbox("Reverse look-in-place drag", &s.reverseLookDrag);
-    changed |= game::imgui::Checkbox("Lock rotation for mouse drags (they only tilt)", &s.lockDragRotation);
-    changed |= game::imgui::Checkbox("Lock tilt for mouse drags (they only rotate)", &s.lockDragTilt);
+    changed |= imgui::Checkbox("Reverse orbit drag (rotate/tilt)", &s.reverseOrbitDrag);
+    changed |= imgui::Checkbox("Reverse look-in-place drag", &s.reverseLookDrag);
+    changed |= imgui::Checkbox("Lock rotation (drags only tilt)", &s.lockDragRotation);
+    changed |= imgui::Checkbox("Lock tilt (drags only rotate)", &s.lockDragTilt);
+    imgui::TextDisabled("both locks are also on the HUD camera wheel");
+    EndSection();
 
-    changed |= Slider("Rotate key step (0 = turn while held)", &s.rotateStep, kRotateStepRange, "%.0f deg");
+    BeginSection("Cursor");
+    changed |= imgui::Checkbox("Hide the cursor while dragging", &s.hideCursorWhileDragging);
+    imgui::TextDisabled("otherwise a move cursor");
+    changed |= imgui::Checkbox("After a drag, put the cursor at the screen center", &s.cursorToCenterAfterDrag);
+    imgui::TextDisabled("otherwise back where the drag started");
+    EndSection();
+    return changed;
+}
+
+bool DrawCameraTab()
+{
+    Settings& s = g_settings;
+    bool changed = false;
+
+    BeginSection("Rotation and tilt");
+    changed |= Slider("Rotate hotkey step", &s.rotateStep, kRotateStepRange, "%.0f deg");
+    imgui::TextDisabled("0 = turn while the hotkey is held");
     if (s.rotateStep <= 0) {
-        changed |= Slider("Key rotate speed", &s.keyRotateSpeed, kKeyRotateSpeedRange, "%.0f deg/s");
+        changed |= Slider("Hotkey rotate speed", &s.keyRotateSpeed, kKeyRotateSpeedRange, "%.0f deg/s");
     }
     changed |= Slider("Max tilt", &s.maxTilt, kMaxTiltRange, "%.0f deg");
     changed |= Slider("Smoothing", &s.smoothing, kSmoothingRange, "%.2f s");
+    EndSection();
 
-    changed |= game::imgui::Checkbox("Start missions in the locked view", &s.startLocked);
-    changed |= game::imgui::Checkbox("Locked view centers on the screen center (else the trooper nearest the cursor)",
-                                     &s.lockedScreenCenter);
-    changed |= game::imgui::Checkbox("Switching to the locked view puts the cursor at the screen center",
-                                     &s.cursorToCenterOnLock);
-    changed |= Slider("Locked view angle", &s.lockedTilt, kLockedTiltRange, "%.0f deg");
-    changed |= Slider("Locked view heading (0 = north-up)", &s.lockedHeading, kLockedHeadingRange, "%.0f deg");
-    changed |=
-        Slider("Locked view zoom (0 = stock closest, 1 = stock farthest)", &s.lockedZoom, kLockedZoomRange, "%.2f");
+    BeginSection("Zoom");
+    // logarithmic, so the close end isn't squeezed
+    changed |= Slider("Closest zoom", &s.zoomInFactor, kZoomInFactorRange, "%.3fx stock",
+                      static_cast<int>(imgui::ImGuiSliderFlags_Logarithmic.Get()));
+    changed |= Slider("Farthest zoom", &s.zoomOutFactor, kZoomOutFactorRange, "%.1fx stock");
+    changed |= Slider("Field of view", &s.fov, kFovRange, "%.0f deg");
+    imgui::TextDisabled("vertical; 20 = stock");
+    EndSection();
 
-    changed |= game::imgui::Checkbox("Hide cursor while dragging (otherwise a move icon)", &s.hideCursorWhileDragging);
-    changed |= game::imgui::Checkbox("After a drag, put the cursor at the screen center (else where it started)",
-                                     &s.cursorToCenterAfterDrag);
-    changed |= game::imgui::Checkbox("Map icons face the camera (else flat on the ground)", &s.uprightIcons);
-    changed |= game::imgui::Checkbox("Camera button in the bottom bar", &s.hudButton);
+    BeginSection("Map edges");
+    changed |= imgui::Checkbox("Allow the camera to go outside the map", &s.allowOutsideMap);
+    if (!s.allowOutsideMap) {
+        changed |= Slider("Room beyond the map edges", &s.edgeRoom, kEdgeRoomRange, "%.0f");
+    }
+    EndSection();
+
+    BeginSection("Display");
+    changed |= imgui::Checkbox("Map icons face the camera", &s.uprightIcons);
+    imgui::TextDisabled("otherwise flat on the ground");
+    changed |= imgui::Checkbox("Camera button in the bottom bar", &s.hudButton);
+    imgui::TextDisabled("opens the camera wheel; the hotkeys work either way");
+    EndSection();
     return changed;
 }
 
-bool DrawZoomSettings()
+bool DrawLockedViewTab()
 {
     Settings& s = g_settings;
     bool changed = false;
 
-    // logarithmic, so the close end isn't squeezed
-    changed |= Slider("Closest zoom", &s.zoomInFactor, kZoomInFactorRange, "%.3fx stock",
-                      static_cast<int>(game::imgui::ImGuiSliderFlags_Logarithmic.Get()));
-    changed |= Slider("Farthest zoom", &s.zoomOutFactor, kZoomOutFactorRange, "%.1fx stock");
+    BeginSection("Switching");
+    changed |= imgui::Checkbox("Start missions in the locked view", &s.startLocked);
+    imgui::TextDisabled("after troop placement");
+    changed |= imgui::Checkbox("Center on the screen center", &s.lockedScreenCenter);
+    imgui::TextDisabled("otherwise on the trooper nearest the cursor");
+    changed |= imgui::Checkbox("Put the cursor at the screen center on switching", &s.cursorToCenterOnLock);
+    EndSection();
 
-    changed |= game::imgui::Checkbox("Allow the camera to go outside the map", &s.allowOutsideMap);
-    if (!s.allowOutsideMap) {
-        changed |= Slider("Room beyond the map edges", &s.edgeRoom, kEdgeRoomRange, "%.0f");
-    }
+    BeginSection("View");
+    changed |= Slider("Angle", &s.lockedTilt, kLockedTiltRange, "%.0f deg");
+    changed |= Slider("Heading", &s.lockedHeading, kLockedHeadingRange, "%.0f deg");
+    imgui::TextDisabled("0 = north-up");
+    changed |= Slider("Zoom", &s.lockedZoom, kLockedZoomRange, "%.2f");
+    imgui::TextDisabled("0 = stock closest, 1 = stock farthest");
+    imgui::TextDisabled("The HUD camera wheel and the north-up hotkey change these while the locked view shows.");
+    EndSection();
     return changed;
 }
 
-void DrawKeys()
+void DrawKeysTab()
 {
     Settings& s = g_settings;
-    KeyRow("Hold to rotate/tilt with the mouse", &s.rotateModifier);
-    KeyRow("Hold to look around in place", &s.lookModifier);
+
+    BeginSection("Hold with the mouse");
+    KeyRow("Rotate/tilt", &s.rotateModifier);
+    KeyRow("Look around in place", &s.lookModifier);
+    EndSection();
+
+    BeginSection("Camera hotkeys");
     KeyRow("Rotate left", &s.rotateLeftKey);
     KeyRow("Rotate right", &s.rotateRightKey);
     KeyRow("Toggle locked / unlocked view", &s.toggleViewKey);
     KeyRow("Reset to north-up", &s.resetHeadingKey);
+    EndSection();
 }
 
 bool DrawResetButton()
@@ -241,18 +344,29 @@ bool DrawSettings()
         changed |= g_rebindSlot == nullptr && before != 0;
     }
 
-    game::imgui::TextDisabled("Free Camera version %s, built %s", PLUGIN_VERSION, PLUGIN_BUILD_TIME);
+    imgui::TextDisabled("era's Free Camera version %s, built %s", PLUGIN_VERSION, PLUGIN_BUILD_TIME);
     DrawStatus();
-    Separator();
-    changed |= DrawMouseAndViewSettings();
 
-    Separator();
-    changed |= DrawZoomSettings();
+    imgui::Spacing();
+    if (imgui::BeginTabBar(nullptr, 0, static_cast<int>(imgui::ImGuiTabBarFlags_IsFocused.Get()))) {
+        if (BeginTab("Mouse")) {
+            changed |= DrawMouseTab();
+        }
+        if (BeginTab("Camera")) {
+            changed |= DrawCameraTab();
+        }
+        if (BeginTab("Locked view")) {
+            changed |= DrawLockedViewTab();
+        }
+        if (BeginTab("Hotkeys")) {
+            DrawKeysTab();
+        }
+        imgui::EndTabBar();
+    }
 
+    imgui::Spacing();
     Separator();
-    DrawKeys();
-
-    Separator();
+    imgui::Spacing();
     changed |= DrawResetButton();
     return changed;
 }
@@ -291,15 +405,18 @@ void Ui_Draw()
     bool open = game::MissionRunning();
     bool changed = false;
     if (open) {
-        int flags = static_cast<int>(game::imgui::ImGuiWindowFlags_NoCollapse.Get() |
-                                     game::imgui::ImGuiWindowFlags_AlwaysAutoResize.Get());
-        if (game::imgui::Begin("Camera##dk2ml_freecam", &open, flags)) {
+        int flags =
+            static_cast<int>(imgui::ImGuiWindowFlags_NoCollapse.Get() | imgui::ImGuiWindowFlags_AlwaysAutoResize.Get());
+        PushStyle();
+        if (imgui::Begin("era's Free Camera##dk2ml_freecam", &open, flags)) {
             changed = DrawSettings();
+            imgui::SameLine(0.0f, -1.0f); // after Reset
             if (Button("Close")) {
                 open = false;
             }
         }
-        game::imgui::End();
+        imgui::End();
+        PopStyle();
     }
 
     if (changed) {

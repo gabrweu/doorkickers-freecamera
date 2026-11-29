@@ -12,16 +12,26 @@ dk2ml::Fn<void(void*, float, float, float, float, float)> Camera_SetProjectionPe
     "Camera::SetProjectionPerspective"};
 dk2ml::Fn<void(const void*, const void*, void*, void*)> GameRenderer_GetShadowMapCameraParams{
     "?GetShadowMapCameraParams@GameRenderer@@AEBAXAEBVCamera@@AEAV2@AEAVMatrix@@@Z"};
+// 1.12; 1.13 inlines these three (Freecam.cpp, Icons.cpp and CameraFollow.cpp use what replaced them)
 dk2ml::Fn<Vector3*(const void*, Vector3*, int, const Vector3*, Vector3*)> Camera_CollideWithBounds{
-    "?CollideWithBounds@Camera@@AEBA?AVVector3@@HV2@AEAV2@@Z"};
+    "?CollideWithBounds@Camera@@AEBA?AVVector3@@HV2@AEAV2@@Z", dk2ml::Optional};
 dk2ml::Fn<void(void*, int, int, int, bool)> GameRenderer_BuildRenderLists{
     "?BuildRenderLists@GameRenderer@@AEAAXHHH_N@Z"};
-dk2ml::Fn<void(void*)> GameRenderer_RenderPaths{"GameRenderer::RenderPaths"};
+dk2ml::Fn<void(void*)> GameRenderer_RenderPaths{"GameRenderer::RenderPaths", dk2ml::Optional};
 dk2ml::Fn<void(void*)> RenderObject2D_UpdateRenderData{"RenderObject2D::UpdateRenderData"};
 dk2ml::Fn<float*(const void*, float*, const Vector3*)> GameClient_ConvertMapToScreenCoords{
-    "GameClient::ConvertMapToScreenCoords"};
+    "GameClient::ConvertMapToScreenCoords", dk2ml::Optional};
+// 1.13
+dk2ml::Fn<void(void*)> GameRenderer_RenderSceneUI{"?RenderSceneUI@GameRenderer@@AEAAXXZ", dk2ml::Optional};
+dk2ml::Fn<void(void*)> GameRenderer_RenderSniperTarget{"?RenderSniperTarget@GameRenderer@@AEAAXXZ", dk2ml::Optional};
+dk2ml::Fn<float*(float*, const Vector3*, const void*, const void*, const int*)> Math_ProjectToScreen{
+    "?ProjectToScreen@Math@@YA?AVVector2@@AEBVVector3@@AEBVMatrix@@1PEBH@Z", dk2ml::Optional};
 dk2ml::Fn<void(void*, const Vector3*)> Camera_MoveToPoint_Add{"Camera::MoveToPoint_Add"};
+dk2ml::Fn<void(void*, void*, int)> GameGUI_Profiles_Clicked{"?Profiles_Clicked@GameGUI@@AEAAXPEAVItem@GUI@@H@Z",
+                                                           dk2ml::Optional};
 dk2ml::Fn<void(void*, int)> GameClient_ReplaySkipTo{"GameClient::ReplaySkipTo"};
+dk2ml::Fn<void(void*)> GameInput_CheckKeyboardEvents{"GameInput::CheckKeyboardEvents"};
+dk2ml::Fn<void(void*)> GameGUI_OpenIngameMenu{"GameGUI::OpenIngameMenu"};
 
 // called functions
 dk2ml::Fn<Vector3*(const void*, Vector3*, float, float)> GameClient_ConvertScreenToMapCoords{
@@ -37,15 +47,39 @@ dk2ml::Fn<void()> End{"ImGui::End"};
 dk2ml::Fn<bool(const char*, bool*)> Checkbox{"ImGui::Checkbox"};
 dk2ml::Fn<bool(const char*, int, void*, const void*, const void*, const char*, int)> SliderScalar{
     "ImGui::SliderScalar"};
-dk2ml::Fn<bool(const char*, const ImVec2&, int)> ButtonEx{"ImGui::ButtonEx"};
+// 1.12 has only ButtonEx and SeparatorEx, 1.13 only Button and Separator: WidgetsResolved checks one of each pair
+dk2ml::Fn<bool(const char*, const ImVec2&)> Button{"ImGui::Button", dk2ml::Optional};
+dk2ml::Fn<bool(const char*, const ImVec2&, int)> ButtonEx{"ImGui::ButtonEx", dk2ml::Optional};
 dk2ml::Fn<void(const char*, ...)> Text{"ImGui::Text"};
 dk2ml::Fn<void(const char*, ...)> TextDisabled{"ImGui::TextDisabled"};
-dk2ml::Fn<void(int)> SeparatorEx{"ImGui::SeparatorEx"};
+dk2ml::Fn<void()> Separator{"ImGui::Separator", dk2ml::Optional};
+dk2ml::Fn<void(int)> SeparatorEx{"ImGui::SeparatorEx", dk2ml::Optional};
+dk2ml::Fn<void(float, float)> SameLine{"ImGui::SameLine"};
+dk2ml::Fn<void()> Spacing{"ImGui::Spacing"};
+dk2ml::Fn<void(float)> Indent{"ImGui::Indent"};
+dk2ml::Fn<void(float)> Unindent{"ImGui::Unindent"};
+dk2ml::Fn<void()> AlignTextToFramePadding{"ImGui::AlignTextToFramePadding"};
+dk2ml::Fn<void(const ImVec4&, const char*, ...)> TextColored{"ImGui::TextColored"};
+dk2ml::Fn<void(int, float)> PushStyleVarFloat{"?PushStyleVar@ImGui@@YAXHM@Z"};
+dk2ml::Fn<void(int, const ImVec2&)> PushStyleVarVec2{"?PushStyleVar@ImGui@@YAXHAEBUImVec2@@@Z"};
+dk2ml::Fn<void(int)> PopStyleVar{"ImGui::PopStyleVar"};
+dk2ml::Fn<bool(const char*, int, int)> BeginTabBar{"ImGui::BeginTabBar"};
+dk2ml::Fn<void()> EndTabBar{"ImGui::EndTabBar"};
+dk2ml::Fn<bool(const char*, bool*, int)> BeginTabItem{"ImGui::BeginTabItem"};
 dk2ml::Enum ImGuiDataType_Float{"ImGuiDataType_", "ImGuiDataType_Float"};
 dk2ml::Enum ImGuiWindowFlags_NoCollapse{"ImGuiWindowFlags_", "ImGuiWindowFlags_NoCollapse"};
 dk2ml::Enum ImGuiWindowFlags_AlwaysAutoResize{"ImGuiWindowFlags_", "ImGuiWindowFlags_AlwaysAutoResize"};
-dk2ml::Enum ImGuiSeparatorFlags_Horizontal{"ImGuiSeparatorFlags_", "ImGuiSeparatorFlags_Horizontal"};
+dk2ml::Enum ImGuiSeparatorFlags_Horizontal{"ImGuiSeparatorFlags_", "ImGuiSeparatorFlags_Horizontal", dk2ml::Optional};
 dk2ml::Enum ImGuiSliderFlags_Logarithmic{"ImGuiSliderFlags_", "ImGuiSliderFlags_Logarithmic"};
+dk2ml::Enum ImGuiStyleVar_WindowPadding{"ImGuiStyleVar_", "ImGuiStyleVar_WindowPadding"};
+dk2ml::Enum ImGuiStyleVar_WindowRounding{"ImGuiStyleVar_", "ImGuiStyleVar_WindowRounding"};
+dk2ml::Enum ImGuiStyleVar_FramePadding{"ImGuiStyleVar_", "ImGuiStyleVar_FramePadding"};
+dk2ml::Enum ImGuiStyleVar_FrameRounding{"ImGuiStyleVar_", "ImGuiStyleVar_FrameRounding"};
+dk2ml::Enum ImGuiStyleVar_ItemSpacing{"ImGuiStyleVar_", "ImGuiStyleVar_ItemSpacing"};
+dk2ml::Enum ImGuiStyleVar_ItemInnerSpacing{"ImGuiStyleVar_", "ImGuiStyleVar_ItemInnerSpacing"};
+dk2ml::Enum ImGuiStyleVar_GrabRounding{"ImGuiStyleVar_", "ImGuiStyleVar_GrabRounding"};
+dk2ml::Enum ImGuiTabBarFlags_IsFocused{"ImGuiTabBarFlagsPrivate_", "ImGuiTabBarFlags_IsFocused"};
+dk2ml::Enum ImGuiTabItemFlags_NoPushId{"ImGuiTabItemFlags_", "ImGuiTabItemFlags_NoPushId"};
 dk2ml::Global<void*> GImGui{"GImGui"};
 dk2ml::Field<uint8_t> ImGuiContext_IO{"ImGuiContext", "IO"};
 dk2ml::Field<bool> ImGuiIO_WantCaptureMouse{"ImGuiIO", "WantCaptureMouse"};
@@ -80,12 +114,16 @@ dk2ml::Field<Vector3> Camera_m_actualPos{"Camera", "m_actualPos"};
 dk2ml::Field<Vector3> Camera_m_rotAngles{"Camera", "m_rotAngles"};
 dk2ml::Field<bool> Camera_m_beautyMode{"Camera", "m_beautyMode"};
 dk2ml::Field<Vector3> Camera_m_beautyAngles{"Camera", "m_beautyAngles"};
+dk2ml::Field<Vector3> Camera_m_moveTargets{"Camera", "m_moveTargets", dk2ml::Optional};
+dk2ml::Field<int> Camera_m_moveTargetsNum{"Camera", "m_moveTargetsNum", dk2ml::Optional};
+dk2ml::Field<int> Camera_m_moveTargetsIndex{"Camera", "m_moveTargetsIndex", dk2ml::Optional};
 dk2ml::Field<float> Camera_m_minHeight{"Camera", "m_minHeight"};
 dk2ml::Field<float> Camera_m_fov{"Camera", "m_fov"};
 dk2ml::Field<float> Camera_m_aspectRatio{"Camera", "m_aspectRatio"};
 dk2ml::TypeSize sizeof_Camera{"Camera"};
 dk2ml::Field<Bounds> Camera_m_bounds{"Camera", "m_bounds"};
 dk2ml::Field<float> Camera_m_matView{"Camera", "m_matView"};
+dk2ml::Field<float> Camera_m_matProjection{"Camera", "m_matProjection", dk2ml::Optional};
 dk2ml::Field<uint8_t> GameRenderer_m_map{"GameRenderer", "m_map"};
 dk2ml::Field<int> GameRenderer_sMap_width{"GameRenderer::sMap", "width"};
 dk2ml::Field<int> GameRenderer_sMap_height{"GameRenderer::sMap", "height"};
@@ -114,6 +152,8 @@ dk2ml::Field<uint32_t> Human_Client_m_ownerMask{"Human_Client", "m_ownerMask"};
 dk2ml::Field<void*> Entity_Common_m_pTemplate{"Entity_Common", "m_pTemplate"};
 dk2ml::Field<float> Entity_Common_m_health{"Entity_Common", "m_health"};
 dk2ml::Field<Vector3> Entity_Common_m_origin{"Entity_Common", "m_origin"};
+dk2ml::Field<uint32_t> Entity_Common_m_id{"Entity_Common", "m_id"};
+dk2ml::Field<bool> Entity_Client_m_bHiddenInFOW{"Entity_Client", "m_bHiddenInFOW"};
 dk2ml::Field<int> Human_Template_type{"Human_Template", "type"};
 dk2ml::Field<bool> Human_Template_isVIP{"Human_Template", "isVIP"};
 dk2ml::Field<uint8_t> GameClient_m_server{"GameClient", "m_server"};
@@ -129,39 +169,73 @@ dk2ml::Enum EVENT_CURSOR_HOVER_END{"GUI::Item::eItemEventType", "EVENT_CURSOR_HO
 dk2ml::Enum EVENT_CURSOR_DOWN{"GUI::Item::eItemEventType", "EVENT_CURSOR_DOWN"};
 dk2ml::Enum EVENT_CURSOR_UP{"GUI::Item::eItemEventType", "EVENT_CURSOR_UP"};
 
+namespace {
+
 // typeList is intrusive: every node holds head (the sentinel), next, prev and owner. The walk is OnDeployFinished's.
-int OwnTroopers(void* gameClient, Vector3* out, int max)
+// visit(human) returns false to stop.
+template <typename Visit> void ForEachHuman(Visit visit)
 {
     constexpr int kMaxNodes = 1024; // a broken list must not hang the game
-    constexpr int kMaxClients = 32; // bits in m_ownerMask
-    int clientIndex = dk2ml::At<int>(gameClient, GameClient_m_server.Offset() + GameClient_Server_clientIndex.Offset());
-    if (clientIndex < 0 || clientIndex >= kMaxClients) {
-        return 0;
-    }
-
     void* list = Human_Client_typeList.Address();
     void* sentinel = LinkedList_Human_head(list);
     void* node = LinkedList_Human_next(list);
-    int count = 0;
-    for (int i = 0; node && node != sentinel && i < kMaxNodes && count < max; ++i) {
+    for (int i = 0; node && node != sentinel && i < kMaxNodes; ++i) {
         void* human = LinkedList_Human_owner(node);
         node = LinkedList_Human_next(node);
-        if (!human) {
-            continue;
+        if (human && !visit(human)) {
+            return;
         }
+    }
+}
 
+} // namespace
+
+int OwnTroopers(void* gameClient, Vector3* out, int max)
+{
+    constexpr int kMaxClients = 32; // bits in m_ownerMask
+    int clientIndex = dk2ml::At<int>(gameClient, GameClient_m_server.Offset() + GameClient_Server_clientIndex.Offset());
+    if (clientIndex < 0 || clientIndex >= kMaxClients || max <= 0) {
+        return 0;
+    }
+
+    int count = 0;
+    ForEachHuman([&](void* human) {
         void* tmpl = Entity_Common_m_pTemplate(human);
         if (!tmpl || Human_Template_type(tmpl) != HUMAN_GOODGUY.Get() || Human_Template_isVIP(tmpl)) {
-            continue;
+            return true;
         }
         bool ours = (Human_Client_m_ownerMask(human) & (1u << clientIndex)) != 0;
-        if (!ours || !(Entity_Common_m_health(human) > 0)) {
-            continue;
+        if (ours && Entity_Common_m_health(human) > 0) {
+            out[count++] = Entity_Common_m_origin(human);
         }
-
-        out[count++] = Entity_Common_m_origin(human);
-    }
+        return count < max;
+    });
     return count;
+}
+
+int Humans(void** out, int max)
+{
+    int count = 0;
+    if (max <= 0) {
+        return 0;
+    }
+    ForEachHuman([&](void* human) {
+        out[count++] = human;
+        return count < max;
+    });
+    return count;
+}
+
+void* FindHuman(uint32_t id)
+{
+    void* found = nullptr;
+    ForEachHuman([&](void* human) {
+        if (Entity_Common_m_id(human) == id) {
+            found = human;
+        }
+        return !found;
+    });
+    return found;
 }
 
 } // namespace game

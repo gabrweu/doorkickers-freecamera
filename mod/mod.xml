@@ -8,7 +8,7 @@
 "changeNotes" only used when updating an already published mod, redundant otherwise
 "languageMod" should only be valid if this adds a new language to the game, in which case it will show up in the Languages options list
 -->
-<Mod title="era&apos;s Free Camera (test)" gameVersion="112" author="\era" description="Adds camera rotation and much higher/lower zoom levels.
+<Mod title="era&apos;s Free Camera (test)" gameVersion="113" author="\era" description="Adds camera rotation and much higher/lower zoom levels.
 
 [list]
     [*] Holding [b]Left Alt[/b] while dragging your mouse rotates the camera around.

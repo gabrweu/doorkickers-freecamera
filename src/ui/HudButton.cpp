@@ -1,24 +1,40 @@
-// The HUD button and its camera wheel (gui/freecam_hud.xml), moved into the bottom bars each frame. The GUI kit has no
-// checked state, so each toggle is two Buttons and the matching one is shown. XML has no click-outside event, so the
-// hover callbacks track our items and a press anywhere else closes the wheel.
+// The HUD buttons and their wheels (gui/freecam_hud.xml), moved into the bottom bars each frame: the camera wheel's
+// button in both bars, the replay wheel's only in the replay bar. The GUI kit has no checked state, so each toggle is
+// two Buttons and the matching one is shown. XML has no click-outside event, so the hover callbacks track our items and
+// a press anywhere else closes the open wheel.
 #include "Freecam.h"
 #include "game/Game.h"
 #include "settings/Settings.h"
 
 namespace {
 
+struct Wheel {
+    const char* item;
+    bool wired; // until the next GUI reload
+    bool gaveUp;
+};
+
+Wheel g_cameraWheel = {"#dk2ml_freecam_wheel", false, false};
+Wheel g_replayWheel = {"#dk2ml_freecam_replay_wheel", false, false};
+Wheel* const kWheels[] = {&g_cameraWheel, &g_replayWheel};
+
 struct HudButton {
     const char* containerItem; // both state Buttons
     const char* offButton;
-    const char* onButton; // shown while the locked view is
+    const char* onButton; // shown while isOn()
     const char* barItem;
+    bool (*isOn)();
+    Wheel* wheel;
     bool gaveUp;
 };
 
 HudButton g_buttons[] = {
-    {"#dk2ml_freecam_lock", "#dk2ml_freecam_lock_off", "#dk2ml_freecam_lock_on", "HUD", false},
+    {"#dk2ml_freecam_lock", "#dk2ml_freecam_lock_off", "#dk2ml_freecam_lock_on", "HUD", Camera_LockedViewShown,
+     &g_cameraWheel, false},
     {"#dk2ml_freecam_lock_replay", "#dk2ml_freecam_lock_replay_off", "#dk2ml_freecam_lock_replay_on", "HUD_Replay_Full",
-     false},
+     Camera_LockedViewShown, &g_cameraWheel, false},
+    {"#dk2ml_freecam_replay", "#dk2ml_freecam_replay_off", "#dk2ml_freecam_replay_on", "HUD_Replay_Full",
+     Camera_Following, &g_replayWheel, false},
 };
 
 enum class Slice {
@@ -36,7 +52,7 @@ struct WheelSlice {
     Slice slice;
 };
 
-constexpr const char* kWheelItem = "#dk2ml_freecam_wheel";
+// all on the camera wheel
 const WheelSlice kSlices[] = {
     {"#dk2ml_freecam_wheel_lock", Slice::Lock},
     {"#dk2ml_freecam_wheel_rotate_left", Slice::RotateLeft},
@@ -47,23 +63,49 @@ const WheelSlice kSlices[] = {
     {"#dk2ml_freecam_wheel_rotate_right", Slice::RotateRight},
 };
 
+bool DragRotationLocked()
+{
+    return g_settings.lockDragRotation;
+}
+
+void FlipDragRotationLock()
+{
+    g_settings.lockDragRotation = !g_settings.lockDragRotation;
+    Ui_SettingsChanged();
+}
+
+bool DragTiltLocked()
+{
+    return g_settings.lockDragTilt;
+}
+
+void FlipDragTiltLock()
+{
+    g_settings.lockDragTilt = !g_settings.lockDragTilt;
+    Ui_SettingsChanged();
+}
+
 struct WheelToggle {
+    Wheel* wheel;
     const char* offItem;
     const char* onItem;
-    bool Settings::* setting;
+    bool (*isOn)();
+    void (*flip)();
 };
 
 const WheelToggle kToggles[] = {
-    {"#dk2ml_freecam_wheel_lockrot_off", "#dk2ml_freecam_wheel_lockrot_on", &Settings::lockDragRotation},
-    {"#dk2ml_freecam_wheel_locktilt_off", "#dk2ml_freecam_wheel_locktilt_on", &Settings::lockDragTilt},
+    {&g_cameraWheel, "#dk2ml_freecam_wheel_lockrot_off", "#dk2ml_freecam_wheel_lockrot_on", DragRotationLocked,
+     FlipDragRotationLock},
+    {&g_cameraWheel, "#dk2ml_freecam_wheel_locktilt_off", "#dk2ml_freecam_wheel_locktilt_on", DragTiltLocked,
+     FlipDragTiltLock},
+    {&g_replayWheel, "#dk2ml_freecam_wheel_follow_off", "#dk2ml_freecam_wheel_follow_on", Camera_Following,
+     Camera_ToggleFollow},
 };
 
 constexpr const char* kDialogItem = "#dk2ml_freecam_reset_dialog";
 constexpr const char* kDialogYes = "#dk2ml_freecam_reset_yes";
 
-bool g_wheelWired = false; // until the next GUI reload
-bool g_wheelGaveUp = false;
-bool g_wheelOpen = false;
+Wheel* g_openWheel = nullptr;
 void* g_hovered = nullptr; // our item under the cursor
 void* g_heldSlice = nullptr; // a held tilt slice
 
@@ -74,7 +116,7 @@ struct FoundItem {
     void* item;
 };
 
-constexpr int kMaxFoundItems = 32;
+constexpr int kMaxFoundItems = 40;
 FoundItem g_found[kMaxFoundItems];
 int g_foundCount = 0;
 
@@ -94,7 +136,7 @@ void* Item(const char* name, void* under = nullptr)
     return item;
 }
 
-// --- the wheel ---
+// --- the wheels ---
 
 void ReleaseTilt()
 {
@@ -107,34 +149,38 @@ void ReleaseTilt()
 void CloseWheel()
 {
     ReleaseTilt();
-    g_wheelOpen = false;
     g_hovered = nullptr; // a hidden slice gets no "hover end"
-    void* wheel = Item(kWheelItem);
-    if (wheel) {
-        dk2ml::gui::Show(game::api, wheel, false);
+    Wheel* wheel = g_openWheel;
+    g_openWheel = nullptr;
+    void* item = wheel ? Item(wheel->item) : nullptr;
+    if (item) {
+        dk2ml::gui::Show(game::api, item, false);
     }
 }
 
-// The one wheel moves into the clicked button's item.
+// A wheel moves into the clicked button's item. The other button's wheel replaces an open one.
 void ToggleWheel(const HudButton& b)
 {
-    if (g_wheelOpen) {
+    Wheel* wasOpen = g_openWheel;
+    if (wasOpen) {
         CloseWheel();
+    }
+    if (wasOpen == b.wheel) {
         return;
     }
 
     const DK2ML_API* api = game::api;
-    void* wheel = Item(kWheelItem);
+    void* wheel = Item(b.wheel->item);
     void* container = Item(b.containerItem);
-    if (!wheel || !container || !g_wheelWired) {
+    if (!wheel || !container || !b.wheel->wired) {
         return;
     }
     if (dk2ml::gui::Parent(api, wheel) != container && !dk2ml::gui::AddChild(api, container, wheel)) {
-        api->Log("failed to move the camera wheel to %s", b.barItem);
+        api->Log("failed to move %s to %s", b.wheel->item, b.barItem);
         return;
     }
     dk2ml::gui::Show(api, wheel);
-    g_wheelOpen = true;
+    g_openWheel = b.wheel;
 }
 
 void Hovered(void* item, float, float, void*)
@@ -233,8 +279,7 @@ void ShowIfChanged(void* item, bool show)
 // Returns the Button now shown.
 void* SyncToggle(void* wheel, const WheelToggle& t)
 {
-    const DK2ML_API* api = game::api;
-    bool on = g_settings.*t.setting;
+    bool on = t.isOn();
     void* onItem = Item(t.onItem, wheel);
     void* offItem = Item(t.offItem, wheel);
     ShowIfChanged(onItem, on);
@@ -249,11 +294,10 @@ void ToggleClicked(void*, float, float, void* user)
     }
 
     const WheelToggle& t = *static_cast<const WheelToggle*>(user);
-    g_settings.*t.setting = !(g_settings.*t.setting);
-    Ui_SettingsChanged();
+    t.flip();
 
     // The hidden Button gets no hover end, and the cursor is on its replacement.
-    void* wheel = Item(kWheelItem);
+    void* wheel = Item(t.wheel->item);
     if (wheel) {
         g_hovered = SyncToggle(wheel, t);
     }
@@ -269,41 +313,54 @@ bool WireToggleButton(void* wheel, const char* name, const WheelToggle& t)
            dk2ml::gui::OnAction(api, item, game::EVENT_CURSOR_HOVER_END.Get(), HoverEnded);
 }
 
-void WireWheel()
+bool WireResetDialog()
 {
-    void* wheel = Item(kWheelItem);
+    void* dialog = Item(kDialogItem);
+    void* yes = dialog ? Item(kDialogYes, dialog) : nullptr;
+    return yes && dk2ml::gui::OnAction(game::api, yes, game::EVENT_CLICK.Get(), ResetConfirmed);
+}
+
+// Returns the name that failed, or null.
+const char* WireWheelItems(Wheel& w, void* wheel)
+{
+    if (&w == &g_cameraWheel) {
+        for (const WheelSlice& s : kSlices) {
+            if (!WireSlice(wheel, s)) {
+                return s.item;
+            }
+        }
+        if (!WireResetDialog()) {
+            return kDialogYes;
+        }
+    }
+
+    for (const WheelToggle& t : kToggles) {
+        bool ours = t.wheel == &w;
+        if (ours && (!WireToggleButton(wheel, t.offItem, t) || !WireToggleButton(wheel, t.onItem, t))) {
+            return t.offItem;
+        }
+    }
+    return nullptr;
+}
+
+void WireWheel(Wheel& w)
+{
+    void* wheel = Item(w.item);
     if (!wheel) {
         return; // not loaded yet, or the mod is disabled
     }
 
-    for (const WheelSlice& s : kSlices) {
-        if (!WireSlice(wheel, s)) {
-            game::api->Log("failed to wire the camera wheel (%s)", s.item);
-            g_wheelGaveUp = true;
-            return;
-        }
-    }
-    for (const WheelToggle& t : kToggles) {
-        if (!WireToggleButton(wheel, t.offItem, t) || !WireToggleButton(wheel, t.onItem, t)) {
-            game::api->Log("failed to wire the camera wheel (%s)", t.offItem);
-            g_wheelGaveUp = true;
-            return;
-        }
-    }
-
-    const DK2ML_API* api = game::api;
-    void* dialog = Item(kDialogItem);
-    void* yes = dialog ? Item(kDialogYes, dialog) : nullptr;
-    if (!yes || !dk2ml::gui::OnAction(api, yes, game::EVENT_CLICK.Get(), ResetConfirmed)) {
-        api->Log("failed to wire the camera wheel (%s)", kDialogYes);
-        g_wheelGaveUp = true;
+    const char* failed = WireWheelItems(w, wheel);
+    if (failed) {
+        game::api->Log("failed to wire %s (%s)", w.item, failed);
+        w.gaveUp = true;
         return;
     }
-    g_wheelWired = true;
+    w.wired = true;
 }
 
-// A press away from our items closes the wheel, except the middle button, which pans.
-void UpdateWheel()
+// A press away from our items closes the open wheel, except the middle button, which pans.
+void UpdateWheels()
 {
     // a hidden Button gets no hover end
     if (g_hovered && !dk2ml::gui::IsShown(game::api, g_hovered)) {
@@ -315,10 +372,10 @@ void UpdateWheel()
         ReleaseTilt();
     }
 
-    // the settings window can change the toggles too
-    void* wheel = g_wheelWired ? Item(kWheelItem) : nullptr;
-    if (wheel) {
-        for (const WheelToggle& t : kToggles) {
+    // the settings window, the keys and Esc change them too
+    for (const WheelToggle& t : kToggles) {
+        void* wheel = t.wheel->wired ? Item(t.wheel->item) : nullptr;
+        if (wheel) {
             SyncToggle(wheel, t);
         }
     }
@@ -327,7 +384,7 @@ void UpdateWheel()
         dk2ml::gui::Show(game::api, Item(kDialogItem), false);
     }
 
-    if (!g_wheelOpen) {
+    if (!g_openWheel) {
         return;
     }
     bool gameBusy = Freecam_GameMenuOpen() || game::Deploying() || game::Editing();
@@ -338,7 +395,7 @@ void UpdateWheel()
     }
 }
 
-// --- the button ---
+// --- the buttons ---
 
 void ButtonClicked(void*, float, float, void* user)
 {
@@ -367,7 +424,7 @@ void* Attach(HudButton& b)
     void* bar = Item(b.barItem);
     if (!bar) {
         // a HUD mod changed the bar
-        api->Log("no %s in the GUI, lock button not added there", b.barItem);
+        api->Log("no %s in the GUI, %s not added there", b.barItem, b.containerItem);
         b.gaveUp = true;
         return nullptr;
     }
@@ -379,21 +436,21 @@ void* Attach(HudButton& b)
     void* on = Item(b.onButton, container);
     bool attached = dk2ml::gui::AddChild(api, bar, container) && WireButton(b, off) && WireButton(b, on);
     if (!attached) {
-        api->Log("failed to attach the lock button (%s)", b.barItem);
+        api->Log("failed to attach %s (%s)", b.containerItem, b.barItem);
         b.gaveUp = true;
         return nullptr;
     }
 
     dk2ml::gui::Show(api, container);
-    api->Log("attached lock button (%s)", b.barItem);
+    api->Log("attached %s (%s)", b.containerItem, b.barItem);
     return container;
 }
 
-void Sync(const HudButton& b, void* container, bool locked)
+void Sync(const HudButton& b, void* container)
 {
-    const DK2ML_API* api = game::api;
-    ShowIfChanged(Item(b.onButton, container), locked);
-    ShowIfChanged(Item(b.offButton, container), !locked);
+    bool on = b.isOn();
+    ShowIfChanged(Item(b.onButton, container), on);
+    ShowIfChanged(Item(b.offButton, container), !on);
 }
 
 } // namespace
@@ -407,9 +464,11 @@ void HudButton_OnGuiLoaded()
     // new items, no callbacks yet
     g_foundCount = 0;
     ReleaseTilt();
-    g_wheelWired = false;
-    g_wheelGaveUp = false;
-    g_wheelOpen = false;
+    for (Wheel* w : kWheels) {
+        w->wired = false;
+        w->gaveUp = false;
+    }
+    g_openWheel = nullptr;
     g_hovered = nullptr;
 }
 
@@ -419,9 +478,13 @@ bool HudButton_DialogOpen()
     return dialog && dk2ml::gui::IsShown(game::api, dialog);
 }
 
+bool HudButton_PointerOnOurs()
+{
+    return g_hovered != nullptr;
+}
+
 void HudButton_Update()
 {
-    bool locked = Camera_LockedViewShown();
     bool shown = g_settings.hudButton;
     for (HudButton& b : g_buttons) {
         if (b.gaveUp) {
@@ -431,17 +494,19 @@ void HudButton_Update()
         void* container = Attach(b);
         ShowIfChanged(container, shown);
         if (container && shown) {
-            Sync(b, container, locked);
+            Sync(b, container);
         }
     }
 
-    // the wheel sits inside a container, so it would stay open unseen
-    if (!shown && g_wheelOpen) {
+    // the wheels sit inside a container, so one would stay open unseen
+    if (!shown && g_openWheel) {
         CloseWheel();
     }
 
-    if (!g_wheelWired && !g_wheelGaveUp) {
-        WireWheel();
+    for (Wheel* w : kWheels) {
+        if (!w->wired && !w->gaveUp) {
+            WireWheel(*w);
+        }
     }
-    UpdateWheel();
+    UpdateWheels();
 }

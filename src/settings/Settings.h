@@ -18,6 +18,8 @@ constexpr Range kLockedZoomRange{0.0f, 1.0f};
 constexpr Range kZoomInFactorRange{0.02f, 1.0f};
 constexpr Range kZoomOutFactorRange{1.0f, 5.0f};
 constexpr Range kEdgeRoomRange{0.0f, 200.0f};
+constexpr Range kFovRange{10.0f, 60.0f};
+constexpr float kStockFov = 20.0f; // Camera::SetDefaults' m_fov, vertical degrees
 
 // The defaults live only here.
 struct Settings {
@@ -52,6 +54,7 @@ struct Settings {
 
     float zoomInFactor = 0.02f;   // times the stock minimum height
     float zoomOutFactor = 2.0f;   // times the stock maximum height
+    float fov = kStockFov;        // vertical, degrees
     bool allowOutsideMap = false;
     float edgeRoom = 15.0f; // world units
 

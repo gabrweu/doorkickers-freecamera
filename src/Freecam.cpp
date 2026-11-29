@@ -6,6 +6,7 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <string>
 
@@ -16,11 +17,24 @@
 
 // read by the loader without running the DLL
 DK2ML_PLUGIN_MANIFEST(1, "Free Camera", PLUGIN_VERSION, "era", "https://github.com/gabrweu/doorkickers-freecamera",
-                      112);
+                      113);
 
 bool g_windowOpen = false;
 
 namespace {
+
+// 1.13: CollideWithBounds is inlined into UpdateCamera (game/Game.h), so the widened bounds go in at UpdateCamera's
+// start and come out at its Camera::UpdateViewMatrix call, or at its end.
+bool g_collideInlined = false;
+void* g_boundsUntilViewMatrix = nullptr; // the camera, while UpdateCamera's inlined collision sees the widened bounds
+
+void RestoreInlinedCollisionBounds()
+{
+    if (g_boundsUntilViewMatrix) {
+        Camera_RestoreCollisionBounds(g_boundsUntilViewMatrix);
+        g_boundsUntilViewMatrix = nullptr;
+    }
+}
 
 // GameClient::UpdateCamera(this, int dt), every frame while a map is loaded.
 int UpdateCameraPre(DK2ML_Regs* r, void*)
@@ -28,12 +42,25 @@ int UpdateCameraPre(DK2ML_Regs* r, void*)
     void* client = dk2ml::Arg<void*>(r, 0);
     r->scratch[0] = reinterpret_cast<uint64_t>(client);
     Camera_BeforeUpdate(client, dk2ml::Arg<int>(r, 1));
+    if (g_collideInlined && Camera_SwapInCollisionBounds(game::Camera(client))) {
+        g_boundsUntilViewMatrix = game::Camera(client);
+    }
     return DK2ML_CALL_ORIGINAL;
 }
 
 void UpdateCameraPost(DK2ML_Regs* r, void*)
 {
+    RestoreInlinedCollisionBounds();
     Camera_AfterUpdate(Kept<void>(r->scratch[0]));
+}
+
+// Camera::UpdateViewMatrix(this): in 1.13 UpdateCamera calls it right after the inlined collision.
+int UpdateViewMatrixPre(DK2ML_Regs* r, void*)
+{
+    if (dk2ml::Arg<void*>(r, 0) == g_boundsUntilViewMatrix) {
+        RestoreInlinedCollisionBounds();
+    }
+    return DK2ML_CALL_ORIGINAL;
 }
 
 // GameInput::UpdateCameraControls(this, int dt): keyboard panning (already along the view) and the stock tilt keys.
@@ -128,9 +155,17 @@ int ReplaySkipToPre(DK2ML_Regs* r, void*)
     return DK2ML_CALL_ORIGINAL;
 }
 
+// How much farther the ray through a screen corner reaches than the view axis, for a vertical fov in degrees.
+float CornerReach(float fov, float aspect)
+{
+    float t = std::tan(fov * 0.5f * kDegToRad);
+    return std::sqrt(1.0f + t * t * (1.0f + aspect * aspect));
+}
+
 // Camera::SetProjectionPerspective(this, width, height, fov, zNear, zFar); zNear and zFar are on the stack.
 // The game's zNear is at least 3, which cuts the floor below the stock minimum height, so only there it moves closer
-// (SSAO depends on it at stock zoom). Its zFar is too short for a zoomed-out or tilted view.
+// (SSAO depends on it at stock zoom). Its zFar is too short for a zoomed-out or tilted view, and is meant for the
+// stock fov's corners.
 int SetProjectionPerspectivePre(DK2ML_Regs* r, void*)
 {
     constexpr float kMinNear = 0.1f;
@@ -140,8 +175,16 @@ int SetProjectionPerspectivePre(DK2ML_Regs* r, void*)
         return DK2ML_CALL_ORIGINAL;
     }
 
+    float width = dk2ml::Arg<float>(r, 1);
+    float height = dk2ml::Arg<float>(r, 2);
+    float fov = dk2ml::Arg<float>(r, 3);
     float zNear = dk2ml::Arg<float>(r, 4);
     float zFar = dk2ml::Arg<float>(r, 5);
+    if (width > 0 && height > 0) {
+        float aspect = width / height;
+        zFar *= std::max(1.0f, CornerReach(fov, aspect) / CornerReach(kStockFov, aspect));
+    }
+
     float cameraHeight = game::Camera_m_pos(camera).y;
     if (Camera_InExtraCloseZoom(cameraHeight)) {
         zNear = std::clamp((cameraHeight - Camera_GroundY()) * 0.5f, kMinNear, zNear);
@@ -170,10 +213,20 @@ void CollideWithBoundsPost(DK2ML_Regs* r, void*)
 }
 
 // Camera::MoveToPoint_Add(this, const Vector3& pos): portrait clicks, selection cycling, focus points. It clamps pos to
-// m_bounds, so it gets the widened bounds too.
+// m_bounds, so it gets the widened bounds too. While following, the follow moves the camera instead.
+bool g_inProfilesClicked = false;
+bool g_moveRouted = false; // the portrait click went through MoveToPoint_Add (1.12)
+
 int MoveToPointPre(DK2ML_Regs* r, void*)
 {
     void* camera = dk2ml::Arg<void*>(r, 0);
+    if (g_inProfilesClicked) {
+        g_moveRouted = true;
+    }
+    if (Camera_Following()) {
+        return DK2ML_SKIP_ORIGINAL;
+    }
+
     const Vector3* pos = dk2ml::Arg<const Vector3*>(r, 1);
     dk2ml::SetArg(r, 1, Camera_CenterMoveTarget(camera, pos));
 
@@ -187,6 +240,89 @@ void MoveToPointPost(DK2ML_Regs* r, void*)
     if (r->scratch[1]) {
         Camera_RestoreCollisionBounds(Kept<void>(r->scratch[0]));
     }
+}
+
+// GameGUI::Profiles_Clicked(this, GUI::Item*, int): a trooper portrait. 1.13 moves the camera inline (game/Game.h),
+// so MoveToPointPre doesn't see it: the widened bounds go in for the inline clamp, and the queued point is taken back
+// out and queued again through MoveToPoint_Add, which centers it, skips it while following and clamps it as the
+// other camera moves.
+struct MoveQueue {
+    int num;
+    int index;
+    Vector3 targets[game::kCameraMoveTargets];
+};
+MoveQueue g_movesBefore = {};
+void* g_clickCamera = nullptr;
+bool g_clickBoundsSwapped = false;
+
+MoveQueue ReadMoves(void* camera)
+{
+    MoveQueue q;
+    q.num = game::Camera_m_moveTargetsNum(camera);
+    q.index = game::Camera_m_moveTargetsIndex(camera);
+    memcpy(q.targets, &game::Camera_m_moveTargets(camera), sizeof(q.targets));
+    return q;
+}
+
+int ProfilesClickedPre(DK2ML_Regs*, void*)
+{
+    void* client = game::GameClient();
+    g_clickCamera = client ? game::Camera(client) : nullptr;
+    g_inProfilesClicked = true;
+    g_moveRouted = false;
+    g_clickBoundsSwapped = false;
+    if (g_clickCamera) {
+        g_movesBefore = ReadMoves(g_clickCamera);
+        g_clickBoundsSwapped = Camera_SwapInCollisionBounds(g_clickCamera);
+    }
+    return DK2ML_CALL_ORIGINAL;
+}
+
+void ProfilesClickedPost(DK2ML_Regs*, void*)
+{
+    g_inProfilesClicked = false;
+    void* camera = g_clickCamera;
+    g_clickCamera = nullptr;
+    if (!camera) {
+        return;
+    }
+    if (g_clickBoundsSwapped) {
+        Camera_RestoreCollisionBounds(camera);
+    }
+    MoveQueue after = ReadMoves(camera);
+    bool changed = after.num != g_movesBefore.num || after.index != g_movesBefore.index ||
+                   memcmp(after.targets, g_movesBefore.targets, sizeof(after.targets)) != 0;
+    if (g_moveRouted || !changed || after.num < 1 || after.num > game::kCameraMoveTargets) {
+        return;
+    }
+    Vector3 pos = after.targets[after.num - 1];
+    game::Camera_m_moveTargetsNum(camera) = after.num - 1; // the click's clear stays, as in 1.12
+    game::Camera_MoveToPoint_Add(camera, &pos);
+}
+
+bool g_inKeyboardEvents = false;
+
+// GameInput::CheckKeyboardEvents(this): the hotkeys, Esc among them.
+int CheckKeyboardEventsPre(DK2ML_Regs*, void*)
+{
+    g_inKeyboardEvents = true;
+    return DK2ML_CALL_ORIGINAL;
+}
+
+void CheckKeyboardEventsPost(DK2ML_Regs*, void*)
+{
+    g_inKeyboardEvents = false;
+}
+
+// GameGUI::OpenIngameMenu(this). From the keys (Esc) while following, it only stops following; the HUD's menu button
+// still opens the menu.
+int OpenIngameMenuPre(DK2ML_Regs*, void*)
+{
+    if (g_inKeyboardEvents && Camera_Following()) {
+        Camera_StopFollowing();
+        return DK2ML_SKIP_ORIGINAL;
+    }
+    return DK2ML_CALL_ORIGINAL;
 }
 
 } // namespace
@@ -219,6 +355,16 @@ DK2ML_EXPORT int DK2ML_PluginInit(const DK2ML_API* api, const DK2ML_PluginInfo* 
     if (!dk2ml::ResolveAll(api)) {
         return 2;
     }
+    if (!game::imgui::WidgetsResolved()) {
+        api->Log("neither ImGui::Button nor ImGui::ButtonEx (or Separator/SeparatorEx) in this game build");
+        return 2;
+    }
+    g_collideInlined = !game::Camera_CollideWithBounds;
+    if (!game::GameClient_ConvertMapToScreenCoords &&
+        !(game::Math_ProjectToScreen && game::Camera_m_matProjection.Resolved())) {
+        api->Log("neither GameClient::ConvertMapToScreenCoords nor Math::ProjectToScreen in this game build");
+        return 2;
+    }
 
     using namespace game;
     bool subscribed = dk2ml::On(api, DK2ML_EVENT_FRAME, OnFrame) &&
@@ -228,11 +374,20 @@ DK2ML_EXPORT int DK2ML_PluginInit(const DK2ML_API* api, const DK2ML_PluginInfo* 
                   dk2ml::Hook(api, GameInput_UpdateCameraControls, UpdateCameraControlsPre, UpdateCameraControlsPost) &&
                   dk2ml::Hook(api, GameInput_UpdateMouseScrollPan, UpdateMouseScrollPanPre, UpdateMouseScrollPanPost) &&
                   dk2ml::Hook(api, Camera_SetProjectionPerspective, SetProjectionPerspectivePre) &&
-                  dk2ml::Hook(api, Camera_CollideWithBounds, CollideWithBoundsPre, CollideWithBoundsPost) &&
+                  (g_collideInlined ? dk2ml::Hook(api, Camera_UpdateViewMatrix, UpdateViewMatrixPre)
+                                    : dk2ml::Hook(api, Camera_CollideWithBounds, CollideWithBoundsPre,
+                                                  CollideWithBoundsPost)) &&
                   dk2ml::Hook(api, Camera_MoveToPoint_Add, MoveToPointPre, MoveToPointPost) &&
-                  dk2ml::Hook(api, GameClient_ReplaySkipTo, ReplaySkipToPre) && Shadows_Hook(api) && Icons_Hook(api);
+                  dk2ml::Hook(api, GameClient_ReplaySkipTo, ReplaySkipToPre) &&
+                  dk2ml::Hook(api, GameInput_CheckKeyboardEvents, CheckKeyboardEventsPre, CheckKeyboardEventsPost) &&
+                  dk2ml::Hook(api, GameGUI_OpenIngameMenu, OpenIngameMenuPre) && Shadows_Hook(api) && Icons_Hook(api);
     if (!hooked) {
         return 3;
+    }
+    bool portraitNames = GameGUI_Profiles_Clicked && Camera_m_moveTargets.Resolved() &&
+                         Camera_m_moveTargetsNum.Resolved() && Camera_m_moveTargetsIndex.Resolved();
+    if (!portraitNames || !dk2ml::Hook(api, GameGUI_Profiles_Clicked, ProfilesClickedPre, ProfilesClickedPost)) {
+        api->Log("portrait clicks keep the stock camera move (names missing in this game build)");
     }
     Options_Register(api);
     MenuButton_Register(api);

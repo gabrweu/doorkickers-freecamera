@@ -101,6 +101,7 @@ void Settings_Load(const std::wstring& path)
 
     s.zoomInFactor = ReadFloat(L"zoomInFactor", d.zoomInFactor, kZoomInFactorRange);
     s.zoomOutFactor = ReadFloat(L"zoomOutFactor", d.zoomOutFactor, kZoomOutFactorRange);
+    s.fov = ReadFloat(L"fov", d.fov, kFovRange);
     s.allowOutsideMap = ReadBool(L"allowOutsideMap", d.allowOutsideMap);
     s.edgeRoom = ReadFloat(L"edgeRoom", d.edgeRoom, kEdgeRoomRange);
 
@@ -154,6 +155,7 @@ void Settings_Save()
     swprintf_s(zoomIn, L"%.3f", s.zoomInFactor);
     Write(L"zoomInFactor", zoomIn);
     WriteFloat(L"zoomOutFactor", s.zoomOutFactor);
+    WriteFloat(L"fov", s.fov);
     WriteBool(L"allowOutsideMap", s.allowOutsideMap);
     WriteFloat(L"edgeRoom", s.edgeRoom);
 

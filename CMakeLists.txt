@@ -14,6 +14,7 @@ endif()
 add_library(dk2_freecam SHARED
     src/Freecam.cpp
     src/camera/Camera.cpp
+    src/camera/CameraFollow.cpp
     src/camera/CameraInput.cpp
     src/camera/CameraLimits.cpp
     src/camera/CameraLockedView.cpp

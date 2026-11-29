@@ -81,6 +81,12 @@ bool UpdateOrbitPivot(void* client, void* camera);
 void Ease(int dt);
 void PlaceOnOrbit(void* camera, bool orienting);
 
+// --- CameraFollow.cpp ---
+bool UpdateFollowTarget(void* client); // picks on a click; true: there's a human to follow this frame
+bool FollowActive();
+void FollowTrooper(void* camera, int dt); // after UpdateOrbitPivot
+void ResetFollowTarget();                 // ends pick mode; following stays
+
 // --- CameraLockedView.cpp ---
 void RequestToggle(bool atCursor);
 void ResetViewRequests();

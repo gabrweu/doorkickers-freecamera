@@ -10,6 +10,10 @@ struct ImVec2 {
     float x, y;
 };
 
+struct ImVec4 {
+    float x, y, z, w;
+};
+
 struct Vector3 {
     float x, y, z;
 };
@@ -54,10 +58,32 @@ extern dk2ml::Fn<void(void* object)> RenderObject2D_UpdateRenderData;
 // Vector2 GameClient::ConvertMapToScreenCoords(Vector3) const: hidden result pointer, Vector3 passed as a pointer
 extern dk2ml::Fn<float*(const void* gameClient, float* result, const Vector3* point)>
     GameClient_ConvertMapToScreenCoords;
+// 1.13 has none of CollideWithBounds, RenderPaths and ConvertMapToScreenCoords (1.12 only):
+// - CollideWithBounds is inlined into GameClient::UpdateCamera, its one caller, before UpdateCamera's
+//   Camera::UpdateViewMatrix call; nothing in UpdateCamera reads m_bounds before it.
+// - RenderPaths is inlined into GameRenderer::RenderSceneUI: every UpdateRenderData call there is the paths' own. The
+//   only thing after it that calls UpdateRenderData is RenderSniperTarget. The paths no longer project anything, so
+//   the status column's perspective correction (the ConvertMapToScreenCoords pair Icons.cpp evened out) is gone.
+// - ConvertMapToScreenCoords is Math::ProjectToScreen(point, m_camera.m_matProjection, m_camera.m_matView,
+//   m_viewport): Vector2 ProjectToScreen(const Vector3&, const Matrix&, const Matrix&, const int*), hidden result
+//   pointer.
+extern dk2ml::Fn<void(void* renderer)> GameRenderer_RenderSceneUI;
+extern dk2ml::Fn<void(void* renderer)> GameRenderer_RenderSniperTarget;
+extern dk2ml::Fn<float*(float* result, const Vector3* point, const void* projection, const void* view,
+                        const int* viewport)>
+    Math_ProjectToScreen;
 // void Camera::MoveToPoint_Add(const Vector3& pos): queues a camera position, clamped to m_bounds
 extern dk2ml::Fn<void(void* camera, const Vector3* pos)> Camera_MoveToPoint_Add;
+// void GameGUI::Profiles_Clicked(GUI::Item*, int): a trooper portrait. 1.12 calls MoveToPoint_Add from it; 1.13 has
+// it inline: clears the queued moves, then m_moveTargets[0] = (trooper x, camera height, trooper z) clamped to
+// m_bounds, and m_moveTargetsNum.
+extern dk2ml::Fn<void(void* gameGUI, void* item, int clicks)> GameGUI_Profiles_Clicked;
 // void GameClient::ReplaySkipTo(int time)
 extern dk2ml::Fn<void(void* gameClient, int time)> GameClient_ReplaySkipTo;
+// void GameInput::CheckKeyboardEvents(): the hotkeys; Esc calls OpenIngameMenu
+extern dk2ml::Fn<void(void* gameInput)> GameInput_CheckKeyboardEvents;
+// void GameGUI::OpenIngameMenu(): also called by the HUD's menu button (GameGUI::OnEvent)
+extern dk2ml::Fn<void(void* gameGUI)> GameGUI_OpenIngameMenu;
 
 // --- called functions ---
 // Vector3 GameClient::ConvertScreenToMapCoords(float x, float y) const: hidden result pointer
@@ -77,15 +103,42 @@ extern dk2ml::Fn<bool(const char* label, bool* v)> Checkbox;
 extern dk2ml::Fn<bool(const char* label, int dataType, void* data, const void* min, const void* max, const char* format,
                       int flags)>
     SliderScalar;
+extern dk2ml::Fn<bool(const char* label, const ImVec2& size)> Button;
 extern dk2ml::Fn<bool(const char* label, const ImVec2& size, int flags)> ButtonEx;
 extern dk2ml::Fn<void(const char* fmt, ...)> Text;
 extern dk2ml::Fn<void(const char* fmt, ...)> TextDisabled;
+extern dk2ml::Fn<void()> Separator;
 extern dk2ml::Fn<void(int flags)> SeparatorEx;
+extern dk2ml::Fn<void(float offsetFromStartX, float spacing)> SameLine;
+extern dk2ml::Fn<void()> Spacing;
+extern dk2ml::Fn<void(float width)> Indent; // 0: the style's IndentSpacing
+extern dk2ml::Fn<void(float width)> Unindent;
+extern dk2ml::Fn<void()> AlignTextToFramePadding;
+extern dk2ml::Fn<void(const ImVec4& color, const char* fmt, ...)> TextColored;
+// Only style vars can be popped (no PopStyleColor/PopItemWidth/EndDisabled).
+extern dk2ml::Fn<void(int var, float value)> PushStyleVarFloat;
+extern dk2ml::Fn<void(int var, const ImVec2& value)> PushStyleVarVec2;
+extern dk2ml::Fn<void(int count)> PopStyleVar;
+// Specialized for its one caller: the id is baked in (one tab bar per window) and BeginTabBarEx takes its flags from
+// r8, so they go in the third argument (ImGuiTabBarFlags_IsFocused, as stock adds).
+extern dk2ml::Fn<bool(const char* ignoredId, int ignoredFlags, int flags)> BeginTabBar;
+extern dk2ml::Fn<void()> EndTabBar; // only after a BeginTabBar that returned true
+// open is ignored. No EndTabItem in this build: always pass ImGuiTabItemFlags_NoPushId.
+extern dk2ml::Fn<bool(const char* label, bool* open, int flags)> BeginTabItem;
 extern dk2ml::Enum ImGuiDataType_Float;
 extern dk2ml::Enum ImGuiWindowFlags_NoCollapse;
 extern dk2ml::Enum ImGuiWindowFlags_AlwaysAutoResize;
 extern dk2ml::Enum ImGuiSeparatorFlags_Horizontal;
 extern dk2ml::Enum ImGuiSliderFlags_Logarithmic;
+extern dk2ml::Enum ImGuiStyleVar_WindowPadding;
+extern dk2ml::Enum ImGuiStyleVar_WindowRounding;
+extern dk2ml::Enum ImGuiStyleVar_FramePadding;
+extern dk2ml::Enum ImGuiStyleVar_FrameRounding;
+extern dk2ml::Enum ImGuiStyleVar_ItemSpacing;
+extern dk2ml::Enum ImGuiStyleVar_ItemInnerSpacing;
+extern dk2ml::Enum ImGuiStyleVar_GrabRounding;
+extern dk2ml::Enum ImGuiTabBarFlags_IsFocused;
+extern dk2ml::Enum ImGuiTabItemFlags_NoPushId;
 extern dk2ml::Global<void*> GImGui;              // ImGuiContext*
 extern dk2ml::Field<uint8_t> ImGuiContext_IO;     // ImGuiIO, inside the context
 extern dk2ml::Field<bool> ImGuiIO_WantCaptureMouse;
@@ -102,6 +155,12 @@ inline bool WantsInput()
     int io = ImGuiContext_IO.Offset();
     return dk2ml::At<bool>(context, io + ImGuiIO_WantCaptureMouse.Offset()) ||
            dk2ml::At<bool>(context, io + ImGuiIO_WantCaptureKeyboard.Offset());
+}
+
+// Which of Button/ButtonEx and Separator/SeparatorEx exist depends on the game build (the others were inlined).
+inline bool WidgetsResolved()
+{
+    return (Button || ButtonEx) && (Separator || (SeparatorEx && ImGuiSeparatorFlags_Horizontal.Resolved()));
 }
 } // namespace imgui
 
@@ -139,11 +198,16 @@ extern dk2ml::Field<Vector3> Camera_m_actualPos;
 extern dk2ml::Field<Vector3> Camera_m_rotAngles;    // degrees (pitch, yaw, roll)
 extern dk2ml::Field<bool> Camera_m_beautyMode;
 extern dk2ml::Field<Vector3> Camera_m_beautyAngles; // stock tilt in x, -20..0
+extern dk2ml::Field<Vector3> Camera_m_moveTargets;  // Vector3[kCameraMoveTargets]: use its address
+extern dk2ml::Field<int> Camera_m_moveTargetsNum;
+extern dk2ml::Field<int> Camera_m_moveTargetsIndex;
+constexpr int kCameraMoveTargets = 7;
 extern dk2ml::Field<float> Camera_m_minHeight;
 extern dk2ml::Field<float> Camera_m_fov;            // degrees
 extern dk2ml::Field<float> Camera_m_aspectRatio;
 extern dk2ml::Field<Bounds> Camera_m_bounds;
 extern dk2ml::Field<float> Camera_m_matView;        // float[16], row-major [R | -R*pos]: use its address
+extern dk2ml::Field<float> Camera_m_matProjection;  // float[16]: use its address
 extern dk2ml::TypeSize sizeof_Camera;               // no vtable, safe to copy
 
 extern dk2ml::Field<uint8_t> GameRenderer_m_map;          // GameRenderer::sMap
@@ -172,6 +236,8 @@ extern dk2ml::Field<Vector3> Entity_Common_m_forward; // a light's direction, po
 extern dk2ml::Field<void*> Entity_Common_m_pTemplate; // a Human_Template for humans
 extern dk2ml::Field<float> Entity_Common_m_health;
 extern dk2ml::Field<Vector3> Entity_Common_m_origin; // at the feet
+extern dk2ml::Field<uint32_t> Entity_Common_m_id;
+extern dk2ml::Field<bool> Entity_Client_m_bHiddenInFOW; // humans derive from Entity_Client
 
 extern dk2ml::Field<void*> LinkedList_Human_head; // the sentinel
 extern dk2ml::Field<void*> LinkedList_Human_next;
@@ -208,6 +274,10 @@ inline bool FreelookEnabled(void* gameClient)
 
 // The local player's living troopers, not VIPs (GameClient::OnDeployFinished's filter). Returns how many it wrote.
 int OwnTroopers(void* gameClient, Vector3* out, int max);
+
+// Every human in Human_Client::typeList (troopers, enemies, civilians), dead ones included. Returns how many it wrote.
+int Humans(void** out, int max);
+void* FindHuman(uint32_t id); // by Entity_Common::m_id; null if gone
 
 inline bool MissionRunning()
 {

@@ -286,6 +286,7 @@ void Camera_OnMissionStart()
     g_leftLockedView = false;
     g_startLockedPending = g_settings.startLocked;
 
+    ResetFollowTarget(); // before ResetInput, which puts back the cursor pick mode had
     ResetInput(); // the wheel's requests, and a drag
     ResetLimits();
     g_engaged = false;
@@ -302,6 +303,8 @@ void Camera_OnMapLoaded()
     g_restoreKeptView = rewound;
     if (rewound) {
         g_startLockedPending = false; // the kept view, not the locked view
+    } else {
+        Camera_StopFollowing();
     }
 }
 
@@ -362,6 +365,12 @@ void Camera_BeforeUpdate(void* client, int dt)
     // maps without MAP_LOADED, so engaged state is dropped here.
     void* camera = game::Camera(client);
     bool editing = game::Editing();
+
+    // UpdateCamera passes m_fov to SetProjectionPerspective; the editor's camera brings its own
+    if (!editing) {
+        game::Camera_m_fov(camera) = g_settings.fov;
+    }
+
     if (game::Deploying() || editing) {
         if (g_engaged && !editing) {
             game::Camera_m_rotAngles(camera) = {kStockPitch, 0.0f, 0.0f};
@@ -375,7 +384,8 @@ void Camera_BeforeUpdate(void* client, int dt)
     g_lastDt = dt;
     ReadInput(dt);
 
-    if (WheelTiltHeld()) {
+    bool following = UpdateFollowTarget(client);
+    if (WheelTiltHeld() || following) {
         g_engaged = true;
     }
     bool startLocked = UpdateEngaged(camera);
@@ -388,6 +398,7 @@ void Camera_BeforeUpdate(void* client, int dt)
 
     Ease(dt);
     bool orienting = UpdateOrbitPivot(client, camera);
+    FollowTrooper(camera, dt);
     WriteAngles(camera);
     PlaceOnOrbit(camera, orienting);
 }

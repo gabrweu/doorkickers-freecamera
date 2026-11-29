@@ -125,10 +125,11 @@ void TrackOrbit(void* camera)
     }
 }
 
-// Returns true while the angles or a glide are changing.
+// Returns true while the angles or a glide are changing, or a trooper is followed.
 bool UpdateOrbitPivot(void* client, void* camera)
 {
-    bool orienting = g_yaw != g_appliedYaw || g_tilt != g_appliedTilt || g_animatingDistance || g_animatingPivot;
+    bool gliding = g_animatingDistance || g_animatingPivot;
+    bool orienting = g_yaw != g_appliedYaw || g_tilt != g_appliedTilt || gliding || FollowActive();
     DWORD now = GetTickCount();
     if (orienting) {
         if (g_lookInPlace) {

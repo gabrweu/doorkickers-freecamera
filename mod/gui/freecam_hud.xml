@@ -1,9 +1,11 @@
 <!--
-The HUD button (one per bar: HUD, HUD_Replay_Full) and its camera wheel. A separate file, because other HUD mods
-replace hud.xml. The plugin moves each button into its bar, so origins are relative to it (HUD: suspicious areas at
-400 0; HUD_Replay_Full: menu at 588 0), and moves the wheel into the clicked button's item.
-Each toggle is two Buttons, one per state; the plugin shows the matching one. The wheel's rows: one slice over the
-button; six on radius 230, 28 degrees apart (160 to 20); two on radius 340 (100 and 80).
+The HUD buttons and their wheels: the camera wheel's button in both bars (HUD, HUD_Replay_Full), the replay wheel's
+only in HUD_Replay_Full. A separate file, because other HUD mods replace hud.xml. The plugin moves each button into its
+bar, so origins are relative to it (HUD: suspicious areas at 400 0; HUD_Replay_Full: menu at 588 0, 94 apart), and
+moves a wheel into the clicked button's item.
+Each toggle is two Buttons, one per state; the plugin shows the matching one. The camera wheel's rows: one slice over
+the button; six on radius 230, 28 degrees apart (160 to 20); two on radius 340 (100 and 80). The replay wheel: one
+slice over the button.
 The reset dialog copies menus.xml's #MessageBox_YesNo look, because that one reports through the game's own events.
 The Callback actions do nothing without the plugin.
 -->
@@ -66,6 +68,68 @@ The Callback actions do nothing without the plugin.
 			<OnClick>
 				<RenderObject2D texture="data/textures/hud/dk2ml_freecam_lock_on_normal.dds"/>
 				<Action type="Callback" target="#dk2ml_freecam_lock_replay"/>
+			</OnClick>
+		</Button>
+	</Item>
+
+	<Item name="#dk2ml_freecam_replay" origin="776 0" hidden="true">
+		<Button name="#dk2ml_freecam_replay_off" tooltip="Free Camera: replay">
+			<RenderObject2D texture="data/textures/hud/dk2ml_freecam_replay_off_normal.dds"/>
+			<OnHover>
+				<RenderObject2D texture="data/textures/hud/dk2ml_freecam_replay_off_hover.dds"/>
+				<Action type="Callback" target="#dk2ml_freecam_replay"/>
+			</OnHover>
+			<OnHoverEnd>
+				<Action type="Callback" target="#dk2ml_freecam_replay"/>
+			</OnHoverEnd>
+			<OnClick>
+				<RenderObject2D texture="data/textures/hud/dk2ml_freecam_replay_off_normal.dds"/>
+				<Action type="Callback" target="#dk2ml_freecam_replay"/>
+			</OnClick>
+		</Button>
+		<Button name="#dk2ml_freecam_replay_on" hidden="true" tooltip="Free Camera: replay (following)">
+			<RenderObject2D texture="data/textures/hud/dk2ml_freecam_replay_on_normal.dds"/>
+			<OnHover>
+				<RenderObject2D texture="data/textures/hud/dk2ml_freecam_replay_on_hover.dds"/>
+				<Action type="Callback" target="#dk2ml_freecam_replay"/>
+			</OnHover>
+			<OnHoverEnd>
+				<Action type="Callback" target="#dk2ml_freecam_replay"/>
+			</OnHoverEnd>
+			<OnClick>
+				<RenderObject2D texture="data/textures/hud/dk2ml_freecam_replay_on_normal.dds"/>
+				<Action type="Callback" target="#dk2ml_freecam_replay"/>
+			</OnClick>
+		</Button>
+	</Item>
+
+	<Item name="#dk2ml_freecam_replay_wheel" hidden="true">
+		<Button name="#dk2ml_freecam_wheel_follow_off" origin="0 120" sizeX="96" sizeY="96" tooltip="Follow: click here, then click someone">
+			<RenderObject2D texture="data/textures/hud/dk2ml_freecam_wheel_follow_off_normal.dds"/>
+			<OnHover>
+				<RenderObject2D texture="data/textures/hud/dk2ml_freecam_wheel_follow_off_hover.dds"/>
+				<Action type="Callback" target="#dk2ml_freecam_replay_wheel"/>
+			</OnHover>
+			<OnHoverEnd>
+				<Action type="Callback" target="#dk2ml_freecam_replay_wheel"/>
+			</OnHoverEnd>
+			<OnClick>
+				<RenderObject2D texture="data/textures/hud/dk2ml_freecam_wheel_follow_off_hover.dds" scaleX="0.9" scaleY="0.9"/>
+				<Action type="Callback" target="#dk2ml_freecam_replay_wheel"/>
+			</OnClick>
+		</Button>
+		<Button name="#dk2ml_freecam_wheel_follow_on" origin="0 120" sizeX="96" sizeY="96" hidden="true" tooltip="Stop following / picking (or Esc)">
+			<RenderObject2D texture="data/textures/hud/dk2ml_freecam_wheel_follow_on_normal.dds"/>
+			<OnHover>
+				<RenderObject2D texture="data/textures/hud/dk2ml_freecam_wheel_follow_on_hover.dds"/>
+				<Action type="Callback" target="#dk2ml_freecam_replay_wheel"/>
+			</OnHover>
+			<OnHoverEnd>
+				<Action type="Callback" target="#dk2ml_freecam_replay_wheel"/>
+			</OnHoverEnd>
+			<OnClick>
+				<RenderObject2D texture="data/textures/hud/dk2ml_freecam_wheel_follow_on_hover.dds" scaleX="0.9" scaleY="0.9"/>
+				<Action type="Callback" target="#dk2ml_freecam_replay_wheel"/>
 			</OnClick>
 		</Button>
 	</Item>

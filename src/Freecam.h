@@ -39,6 +39,10 @@ void Camera_WheelRotate(int direction);   // -1 left, +1 right, 90 degrees
 void Camera_WheelResetHeading();          // north-up
 void Camera_WheelHoldTilt(int direction); // +1 like cam_tilt_up, -1 like cam_tilt_down, 0 released
 void Camera_GoToLockedView();
+void Camera_ToggleFollow(); // off: pick a human to follow with a click; on: off
+void Camera_StopFollowing();
+bool Camera_Following();     // picking or following
+bool Camera_PickingTrooper(); // waiting for the click
 void Camera_OnMissionStart(); // back to stock, dormant
 void Camera_OnMapLoaded();
 void Camera_OnReplayRewind(void* gameClient); // keeps the view for after the reload
@@ -62,6 +66,7 @@ void MenuButton_Register(const DK2ML_API* api); // init only
 void HudButton_Update();
 void HudButton_OnGuiLoaded();
 bool HudButton_DialogOpen(); // the wheel's reset confirmation shows
+bool HudButton_PointerOnOurs(); // the cursor is on one of our buttons or slices
 
 // ui/Ui.cpp
 void Ui_Draw();            // every frame; also saves pending changes
