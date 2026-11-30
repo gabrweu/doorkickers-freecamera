@@ -33,6 +33,8 @@ void Camera_AfterUpdate(void* gameClient);          // after it
 void Camera_EdgeScrollToScreen(void* gameClient, const Vector3& impulseBefore);
 void Camera_PrepareStockTilt(void* gameClient); // before GameInput::UpdateCameraControls
 void Camera_AbsorbStockTilt(void* gameClient);  // after it
+// KEY_MENU during an Alt drag, which UpdateCameraControls mustn't see; -1: none
+int Camera_DragModifierGameKey(void* gameClient);
 // requests, applied on the next update
 void Camera_ToggleView();
 void Camera_WheelRotate(int direction);   // -1 left, +1 right, 90 degrees

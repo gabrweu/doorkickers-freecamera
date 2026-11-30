@@ -182,6 +182,7 @@ extern dk2ml::Global<uint32_t> g_covertStatusTexture;
 extern dk2ml::Global<uint32_t> g_suspiciousStatusTexture;
 extern dk2ml::Global<uint32_t> g_dangerAreaPathTexture;
 constexpr uint32_t kMiddleButtonBit = 1u << 3;                 // in the PointerState button masks
+extern dk2ml::Global<bool> Keyboard_m_keys;                    // bool[256] by eKeyCodes: use its address
 
 // --- fields ---
 extern dk2ml::Field<uint8_t> GameClient_m_freelook; // sFreelook: the dev menu's FPS camera
@@ -203,7 +204,7 @@ extern dk2ml::Global<void*> g_pGUIManager;
 extern dk2ml::Field<void*> GUIManager_m_pHoverItem; // GUI::Item* under the cursor, as the game tracks it
 // The top-left trooper cards: GUI::Item* per card and, in parallel, the entity id each shows (0: unused). Profiles_Init
 // makes the cards once per GUI load and later only refills the ids.
-extern dk2ml::Field<uint8_t> GameGUI_m_profiles;      // List<GUI::Item *>
+extern dk2ml::Field<uint8_t> GameGUI_m_profiles; // List<GUI::Item *>
 extern dk2ml::Field<uint8_t> GameGUI_m_profileHumans; // List<unsigned int>
 extern dk2ml::Field<void*> List_Items_m_list;
 extern dk2ml::Field<int> List_Items_m_elements;
@@ -213,28 +214,28 @@ extern dk2ml::Field<int> Camera_m_moveTargetsNum;
 extern dk2ml::Field<int> Camera_m_moveTargetsIndex;
 constexpr int kCameraMoveTargets = 7;
 extern dk2ml::Field<float> Camera_m_minHeight;
-extern dk2ml::Field<float> Camera_m_fov;            // degrees
+extern dk2ml::Field<float> Camera_m_fov; // degrees
 extern dk2ml::Field<float> Camera_m_aspectRatio;
 extern dk2ml::Field<Bounds> Camera_m_bounds;
-extern dk2ml::Field<float> Camera_m_matView;        // float[16], row-major [R | -R*pos]: use its address
-extern dk2ml::Field<float> Camera_m_matProjection;  // float[16]: use its address
-extern dk2ml::TypeSize sizeof_Camera;               // no vtable, safe to copy
+extern dk2ml::Field<float> Camera_m_matView; // float[16], row-major [R | -R*pos]: use its address
+extern dk2ml::Field<float> Camera_m_matProjection; // float[16]: use its address
+extern dk2ml::TypeSize sizeof_Camera; // no vtable, safe to copy
 
-extern dk2ml::Field<uint8_t> GameRenderer_m_map;          // GameRenderer::sMap
-extern dk2ml::Field<int> GameRenderer_sMap_width;         // the map spans -width/2..width/2 in X
-extern dk2ml::Field<int> GameRenderer_sMap_height;        // and -height/2..height/2 in Z
+extern dk2ml::Field<uint8_t> GameRenderer_m_map; // GameRenderer::sMap
+extern dk2ml::Field<int> GameRenderer_sMap_width; // the map spans -width/2..width/2 in X
+extern dk2ml::Field<int> GameRenderer_sMap_height; // and -height/2..height/2 in Z
 extern dk2ml::Field<float> GameRenderer_sMap_depthBounds; // float[2]: lowest and highest geometry
-extern dk2ml::Field<uint8_t> GameRenderer_m_camera;       // the frame's copy of the view camera
-extern dk2ml::Field<int> GameRenderer_m_viewport;         // int[4] x y w h
+extern dk2ml::Field<uint8_t> GameRenderer_m_camera; // the frame's copy of the view camera
+extern dk2ml::Field<int> GameRenderer_m_viewport; // int[4] x y w h
 extern dk2ml::Field<uint32_t> GameRenderer_m_selectionTexture; // uint32_t[3]
 
 extern dk2ml::Field<uint32_t> RenderObject2D_texture;
 extern dk2ml::Field<bool> RenderObject2D_bNeedsUpdate;
 extern dk2ml::Field<Vector3> RenderObject2D_origin;
 extern dk2ml::Field<Vector3> RenderObject2D_forward; // scaled by the X size
-extern dk2ml::Field<Vector3> RenderObject2D_right;   // scaled by the Y size
+extern dk2ml::Field<Vector3> RenderObject2D_right; // scaled by the Y size
 extern dk2ml::Field<float> RenderObject2D_size; // Vector2
-extern dk2ml::Field<char> RenderObject2D_quad;  // Render2D::Quad: 4 Render::Vertex3D around the edge
+extern dk2ml::Field<char> RenderObject2D_quad; // Render2D::Quad: 4 Render::Vertex3D around the edge
 extern dk2ml::Field<Vector3> Vertex3D_pos;
 extern dk2ml::TypeSize sizeof_Vertex3D;
 extern dk2ml::Field<char> Texture_fileName; // char[512]
@@ -252,20 +253,21 @@ extern dk2ml::Field<bool> Entity_Client_m_bHiddenInFOW; // humans derive from En
 extern dk2ml::Field<void*> LinkedList_Human_head; // the sentinel
 extern dk2ml::Field<void*> LinkedList_Human_next;
 extern dk2ml::Field<void*> LinkedList_Human_owner;
-extern dk2ml::Field<uint8_t> Human_Client_linkType;     // its node in typeList
+extern dk2ml::Field<uint8_t> Human_Client_linkType; // its node in typeList
 extern dk2ml::Field<uint32_t> Human_Client_m_ownerMask; // bit n: client n controls it
-extern dk2ml::Field<int> Human_Template_type;           // eHumanType
+extern dk2ml::Field<int> Human_Template_type; // eHumanType
 extern dk2ml::Field<bool> Human_Template_isVIP;
 
 // --- enum values ---
 extern dk2ml::Enum CGAMESTATE_RUNNING; // GameClient::eCGameState
-extern dk2ml::Enum HUMAN_GOODGUY;      // eHumanType
+extern dk2ml::Enum HUMAN_GOODGUY; // eHumanType
 // GUI::Item::eItemEventType
 extern dk2ml::Enum EVENT_CLICK;
 extern dk2ml::Enum EVENT_CURSOR_HOVER;
 extern dk2ml::Enum EVENT_CURSOR_HOVER_END;
 extern dk2ml::Enum EVENT_CURSOR_DOWN;
 extern dk2ml::Enum EVENT_CURSOR_UP;
+extern dk2ml::Enum KEY_MENU; // eKeyCodes: Alt
 
 inline void* GameClient()
 {

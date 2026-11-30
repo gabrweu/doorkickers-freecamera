@@ -113,11 +113,13 @@ Wheel* g_openWheel = nullptr;
 // A follow badge on each top-left trooper card's portrait (mod/gui/freecam_hud.xml), slot i in card i; in missions and
 // replays (the HUD's replay button stays replay-only).
 constexpr int kCardSlots = 14; // GameGUI::Profiles_Init makes 14 cards
+
 struct CardSlot {
     const char* item;
     const char* offButton;
     const char* onButton;
 };
+
 const CardSlot kCardSlots_[kCardSlots] = {
     {"#dk2ml_freecam_follow_0", "#dk2ml_freecam_follow_0_off", "#dk2ml_freecam_follow_0_on"},
     {"#dk2ml_freecam_follow_1", "#dk2ml_freecam_follow_1_off", "#dk2ml_freecam_follow_1_on"},

@@ -64,18 +64,34 @@ int UpdateViewMatrixPre(DK2ML_Regs* r, void*)
 }
 
 // GameInput::UpdateCameraControls(this, int dt): keyboard panning (already along the view) and the stock tilt keys.
+// A held drag modifier is hidden from it (Keyboard::m_keys), so WASD keeps panning during a drag.
+constexpr int kKeyCount = 256; // Keyboard::m_keys
+
 int UpdateCameraControlsPre(DK2ML_Regs* r, void*)
 {
     void* client = game::GameClient();
     r->scratch[0] = reinterpret_cast<uint64_t>(client);
-    if (client) {
-        Camera_PrepareStockTilt(client);
+    r->scratch[1] = 0; // the hidden key + 1
+    if (!client) {
+        return DK2ML_CALL_ORIGINAL;
+    }
+
+    Camera_PrepareStockTilt(client);
+    int key = Camera_DragModifierGameKey(client);
+    bool* keys = game::Keyboard_m_keys.Address();
+    if (key >= 0 && key < kKeyCount && keys[key]) {
+        keys[key] = false;
+        r->scratch[1] = static_cast<uint64_t>(key) + 1;
     }
     return DK2ML_CALL_ORIGINAL;
 }
 
 void UpdateCameraControlsPost(DK2ML_Regs* r, void*)
 {
+    if (r->scratch[1]) {
+        game::Keyboard_m_keys.Address()[r->scratch[1] - 1] = true;
+    }
+
     void* client = Kept<void>(r->scratch[0]);
     if (client) {
         Camera_AbsorbStockTilt(client);
@@ -251,6 +267,7 @@ struct MoveQueue {
     int index;
     Vector3 targets[game::kCameraMoveTargets];
 };
+
 MoveQueue g_movesBefore = {};
 void* g_clickCamera = nullptr;
 bool g_clickBoundsSwapped = false;
@@ -370,17 +387,17 @@ DK2ML_EXPORT int DK2ML_PluginInit(const DK2ML_API* api, const DK2ML_PluginInfo* 
     bool subscribed = dk2ml::On(api, DK2ML_EVENT_FRAME, OnFrame) &&
                       dk2ml::On(api, DK2ML_EVENT_MAP_LOADED, OnMapLoaded) &&
                       dk2ml::On(api, DK2ML_EVENT_GUI_LOADED, OnGuiLoaded);
-    bool hooked = subscribed && dk2ml::Hook(api, GameClient_UpdateCamera, UpdateCameraPre, UpdateCameraPost) &&
-                  dk2ml::Hook(api, GameInput_UpdateCameraControls, UpdateCameraControlsPre, UpdateCameraControlsPost) &&
-                  dk2ml::Hook(api, GameInput_UpdateMouseScrollPan, UpdateMouseScrollPanPre, UpdateMouseScrollPanPost) &&
-                  dk2ml::Hook(api, Camera_SetProjectionPerspective, SetProjectionPerspectivePre) &&
-                  (g_collideInlined ? dk2ml::Hook(api, Camera_UpdateViewMatrix, UpdateViewMatrixPre)
-                                    : dk2ml::Hook(api, Camera_CollideWithBounds, CollideWithBoundsPre,
-                                                  CollideWithBoundsPost)) &&
-                  dk2ml::Hook(api, Camera_MoveToPoint_Add, MoveToPointPre, MoveToPointPost) &&
-                  dk2ml::Hook(api, GameClient_ReplaySkipTo, ReplaySkipToPre) &&
-                  dk2ml::Hook(api, GameInput_CheckKeyboardEvents, CheckKeyboardEventsPre, CheckKeyboardEventsPost) &&
-                  dk2ml::Hook(api, GameGUI_OpenIngameMenu, OpenIngameMenuPre) && Shadows_Hook(api) && Icons_Hook(api);
+    bool hooked =
+        subscribed && dk2ml::Hook(api, GameClient_UpdateCamera, UpdateCameraPre, UpdateCameraPost) &&
+        dk2ml::Hook(api, GameInput_UpdateCameraControls, UpdateCameraControlsPre, UpdateCameraControlsPost) &&
+        dk2ml::Hook(api, GameInput_UpdateMouseScrollPan, UpdateMouseScrollPanPre, UpdateMouseScrollPanPost) &&
+        dk2ml::Hook(api, Camera_SetProjectionPerspective, SetProjectionPerspectivePre) &&
+        (g_collideInlined ? dk2ml::Hook(api, Camera_UpdateViewMatrix, UpdateViewMatrixPre)
+                          : dk2ml::Hook(api, Camera_CollideWithBounds, CollideWithBoundsPre, CollideWithBoundsPost)) &&
+        dk2ml::Hook(api, Camera_MoveToPoint_Add, MoveToPointPre, MoveToPointPost) &&
+        dk2ml::Hook(api, GameClient_ReplaySkipTo, ReplaySkipToPre) &&
+        dk2ml::Hook(api, GameInput_CheckKeyboardEvents, CheckKeyboardEventsPre, CheckKeyboardEventsPost) &&
+        dk2ml::Hook(api, GameGUI_OpenIngameMenu, OpenIngameMenuPre) && Shadows_Hook(api) && Icons_Hook(api);
     if (!hooked) {
         return 3;
     }

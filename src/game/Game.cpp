@@ -28,7 +28,7 @@ dk2ml::Fn<float*(float*, const Vector3*, const void*, const void*, const int*)> 
     "?ProjectToScreen@Math@@YA?AVVector2@@AEBVVector3@@AEBVMatrix@@1PEBH@Z", dk2ml::Optional};
 dk2ml::Fn<void(void*, const Vector3*)> Camera_MoveToPoint_Add{"Camera::MoveToPoint_Add"};
 dk2ml::Fn<void(void*, void*, int)> GameGUI_Profiles_Clicked{"?Profiles_Clicked@GameGUI@@AEAAXPEAVItem@GUI@@H@Z",
-                                                           dk2ml::Optional};
+                                                            dk2ml::Optional};
 dk2ml::Fn<void(void*, int)> GameClient_ReplaySkipTo{"GameClient::ReplaySkipTo"};
 dk2ml::Fn<void(void*)> GameInput_CheckKeyboardEvents{"GameInput::CheckKeyboardEvents"};
 dk2ml::Fn<void(void*)> GameGUI_OpenIngameMenu{"GameGUI::OpenIngameMenu"};
@@ -102,6 +102,7 @@ dk2ml::Global<uint32_t> g_inShadowStatusTexture{"g_inShadowStatusTexture"};
 dk2ml::Global<uint32_t> g_covertStatusTexture{"g_covertStatusTexture"};
 dk2ml::Global<uint32_t> g_suspiciousStatusTexture{"g_suspiciousStatusTexture"};
 dk2ml::Global<uint32_t> g_dangerAreaPathTexture{"g_dangerAreaPathTexture"};
+dk2ml::Global<bool> Keyboard_m_keys{"?m_keys@Keyboard@@0PA_NA", dk2ml::Optional};
 
 // fields
 dk2ml::Field<uint8_t> GameClient_m_freelook{"GameClient", "m_freelook"};
@@ -176,6 +177,7 @@ dk2ml::Enum EVENT_CURSOR_HOVER{"GUI::Item::eItemEventType", "EVENT_CURSOR_HOVER"
 dk2ml::Enum EVENT_CURSOR_HOVER_END{"GUI::Item::eItemEventType", "EVENT_CURSOR_HOVER_END"};
 dk2ml::Enum EVENT_CURSOR_DOWN{"GUI::Item::eItemEventType", "EVENT_CURSOR_DOWN"};
 dk2ml::Enum EVENT_CURSOR_UP{"GUI::Item::eItemEventType", "EVENT_CURSOR_UP"};
+dk2ml::Enum KEY_MENU{"eKeyCodes", "KEY_MENU", dk2ml::Optional};
 
 namespace {
 

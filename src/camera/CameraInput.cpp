@@ -68,6 +68,11 @@ bool IsChordModifier(int vk)
     }
 }
 
+bool IsAltKey(int vk)
+{
+    return vk == VK_MENU || vk == VK_LMENU || vk == VK_RMENU;
+}
+
 bool g_chorded[256] = {}; // keys held through a Ctrl/Alt chord, ignored until released
 
 // A camera key that isn't part of a chord. Ctrl or Alt held means another mod's or the game's key combination
@@ -196,12 +201,38 @@ void ReadToggleKey(bool listening)
     g_toggleWasDown = toggleHeld;
 }
 
+bool Listening()
+{
+    return game::api->IsGameFocused() && !Ui_IsRebinding() && !Freecam_GameMenuOpen() && !HudButton_DialogOpen();
+}
+
+bool InputAllowed()
+{
+    return Listening() && !Freecam_WindowUsesInput();
+}
+
+// the drag's modifier while one is held (the look modifier first), else 0
+int HeldDragModifier(bool inputAllowed)
+{
+    if (!inputAllowed) {
+        return 0;
+    }
+    if (KeyDown(g_settings.lookModifier)) {
+        return g_settings.lookModifier;
+    }
+    if (KeyDown(g_settings.rotateModifier)) {
+        return g_settings.rotateModifier;
+    }
+    return 0;
+}
+
 // Rotate modifier + mouse orbits, look modifier + mouse turns in place.
 bool ReadDrag(bool inputAllowed)
 {
     bool steering = false;
-    bool lookHeld = inputAllowed && KeyDown(g_settings.lookModifier);
-    bool orbitHeld = inputAllowed && !lookHeld && KeyDown(g_settings.rotateModifier);
+    int modifier = HeldDragModifier(inputAllowed);
+    bool lookHeld = modifier != 0 && modifier == g_settings.lookModifier;
+    bool orbitHeld = modifier != 0 && !lookHeld;
 
     if (lookHeld || orbitHeld) {
         POINT cursor;
@@ -316,9 +347,8 @@ namespace cam {
 
 void ReadInput(int dt)
 {
-    bool listening =
-        game::api->IsGameFocused() && !Ui_IsRebinding() && !Freecam_GameMenuOpen() && !HudButton_DialogOpen();
-    bool inputAllowed = listening && !Freecam_WindowUsesInput();
+    bool listening = Listening();
+    bool inputAllowed = InputAllowed();
 
     ReadToggleKey(listening);
 
@@ -431,6 +461,21 @@ void Camera_AbsorbStockTilt(void* client)
     if (delta != 0) {
         TiltInput(delta);
     }
+}
+
+// UpdateCameraControls (1.13) turns pan up/down into move down/up while Alt is held, so an Alt drag hides it there.
+// Any other drag key leaves the game's keys stock. Read live, not from g_dragging, so it doesn't depend on which of it
+// and UpdateCamera runs first.
+int Camera_DragModifierGameKey(void* client)
+{
+    bool stock = game::FreelookEnabled(client) || game::Deploying() || game::Editing();
+    bool bound = game::Keyboard_m_keys && game::KEY_MENU.Resolved();
+    if (stock || !bound) {
+        return -1;
+    }
+
+    bool altDrag = IsAltKey(HeldDragModifier(InputAllowed()));
+    return altDrag ? static_cast<int>(game::KEY_MENU.Get()) : -1;
 }
 
 void Camera_EdgeScrollToScreen(void* client, const Vector3& impulseBefore)
