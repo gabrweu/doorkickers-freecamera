@@ -72,6 +72,10 @@ void HudButton_OnGuiLoaded();
 bool HudButton_DialogOpen(); // the wheel's reset confirmation shows
 bool HudButton_PointerOnOurs(); // the cursor is on one of our buttons or slices
 
+// ui/HideUi.cpp
+void HideUi_Update(); // every frame: the hotkey, and the renderer's GUI and plans flags
+bool HideUi_Hidden(); // the UI is hidden right now
+
 // ui/Ui.cpp
 void Ui_Draw();            // every frame; also saves pending changes
 void Ui_SettingsChanged(); // saves soon

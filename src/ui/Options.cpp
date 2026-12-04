@@ -93,6 +93,8 @@ void Options_Register(const DK2ML_API* api)
         Make(DK2ML_OPTION_KEY, "Toggle locked / unlocked view", &s.toggleViewKey),
         Make(DK2ML_OPTION_KEY, "Reset to north-up", &s.resetHeadingKey,
              "Turns the camera back to north, keeping the tilt"),
+        Make(DK2ML_OPTION_KEY, "Hide / show the UI", &s.hideUiKey,
+             "The HUD, paths, waypoints and map icons, e.g. for screenshots. Menus still show"),
 
         Make(DK2ML_OPTION_BUTTON, "Reset to defaults", nullptr),
     };

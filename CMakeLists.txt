@@ -23,6 +23,7 @@ add_library(dk2_freecam SHARED
     src/camera/Icons.cpp
     src/game/Game.cpp
     src/settings/Settings.cpp
+    src/ui/HideUi.cpp
     src/ui/HudButton.cpp
     src/ui/MenuButton.cpp
     src/ui/Options.cpp

@@ -314,6 +314,11 @@ void DrawKeysTab()
     KeyRow("Toggle locked / unlocked view", &s.toggleViewKey);
     KeyRow("Reset to north-up", &s.resetHeadingKey);
     EndSection();
+
+    BeginSection("Display");
+    KeyRow("Hide / show the UI", &s.hideUiKey);
+    imgui::TextDisabled("HUD, paths and map icons; the menus still show");
+    EndSection();
 }
 
 bool DrawResetButton()

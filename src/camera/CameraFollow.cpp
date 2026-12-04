@@ -54,21 +54,39 @@ bool Finite(Vector3 v)
     return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
 }
 
-// ConvertMapToScreenCoords gives viewport pixels with y up
+// row-major m (4x4) times the column vector v
+void Transform(const float* m, const float v[4], float out[4])
+{
+    for (int row = 0; row < 4; ++row) {
+        const float* r = m + 4 * row;
+        out[row] = r[0] * v[0] + r[1] * v[1] + r[2] * v[2] + r[3] * v[3];
+    }
+}
+
+// Viewport pixels with y up, as the game's ConvertMapToScreenCoords gave them; false behind the camera. Our own math:
+// the game's projection helpers get inlined away from build to build. Both matrices are row-major, for column vectors.
 bool Project(void* client, Vector3 p, float out[2])
 {
-    if (game::GameClient_ConvertMapToScreenCoords) {
-        game::GameClient_ConvertMapToScreenCoords(client, out, &p);
-    } else { // 1.13: what it became (game/Game.h)
-        void* camera = game::Camera(client);
-        game::Math_ProjectToScreen(out, &p, &game::Camera_m_matProjection(camera), &game::Camera_m_matView(camera),
-                                   &game::GameClient_m_viewport(client));
+    constexpr float kMinW = 1e-4f;
+
+    void* camera = game::Camera(client);
+    float world[4] = {p.x, p.y, p.z, 1};
+    float view[4];
+    float clip[4];
+    Transform(&game::Camera_m_matView(camera), world, view);
+    Transform(&game::Camera_m_matProjection(camera), view, clip);
+    if (!(clip[3] > kMinW)) {
+        return false;
     }
+
+    const int* viewport = &game::GameClient_m_viewport(client);
+    out[0] = (clip[0] / clip[3] + 1) * 0.5f * static_cast<float>(viewport[0] + viewport[2]);
+    out[1] = (clip[1] / clip[3] + 1) * 0.5f * static_cast<float>(viewport[1] + viewport[3]);
     return std::isfinite(out[0]) && std::isfinite(out[1]);
 }
 
-// The cursor in Project's space: viewport pixels with y up, the viewport spanning (vp[0] + vp[2]) x (vp[1] + vp[3]) as
-// ProjectToScreen scales them. Not through ConvertScreenToMapCoords and back: in 1.13 that casts its ray from
+// The cursor in Project's space: viewport pixels with y up, the viewport spanning (vp[0] + vp[2]) x (vp[1] + vp[3]).
+// Not through ConvertScreenToMapCoords and back: in 1.13 that casts its ray from
 // Camera::m_actualPos onto the plane y = 0, which lands hundreds of pixels off when that isn't the rendered eye or the
 // plane is behind the camera (orbit, tilt, the locked view).
 bool CursorOnScreen(void* client, float out[2])
@@ -93,17 +111,6 @@ bool CursorOnScreen(void* client, float out[2])
     return true;
 }
 
-// In front of the camera: a point behind it projects mirrored onto the screen. The view matrix is row-major
-// [R | -R*eye] (game/Game.h), so R's third row times (p - eye) is the depth up to a sign, which Forward gives.
-bool InFront(void* camera, Vector3 p)
-{
-    const float* m = &game::Camera_m_matView(camera);
-    Vector3 row = {m[8], m[9], m[10]};
-    float depth = row.x * p.x + row.y * p.y + row.z * p.z + m[11];
-    float sign = Dot(row, Forward(camera)) >= 0 ? 1.0f : -1.0f;
-    return depth * sign > 0;
-}
-
 float DistanceToSegment(const float p[2], const float a[2], const float b[2])
 {
     float abx = b[0] - a[0], aby = b[1] - a[1];
@@ -125,7 +132,6 @@ void* HumanAtCursor(void* client, float* nearest)
         return nullptr;
     }
 
-    void* camera = game::Camera(client);
     void* humans[kMaxHumans];
     int n = game::Humans(humans, kMaxHumans);
     void* best = nullptr;
@@ -140,7 +146,7 @@ void* HumanAtCursor(void* client, float* nearest)
         Vector3 head = Add(feet, {0, kHumanHeight, 0});
         float a[2];
         float b[2];
-        if (!InFront(camera, feet) || !Project(client, feet, a) || !Project(client, head, b)) {
+        if (!Project(client, feet, a) || !Project(client, head, b)) {
             continue;
         }
 

@@ -30,6 +30,7 @@ struct Settings {
     int rotateRightKey = 0x43; // C
     int toggleViewKey = 0x14;  // Caps Lock
     int resetHeadingKey = 0x56; // V: north-up, keeping the tilt
+    int hideUiKey = 0x48;       // H: hides / shows the HUD, paths and map icons
 
     float mouseSensitivity = 0.45f;
     bool reverseOrbitDrag = false;

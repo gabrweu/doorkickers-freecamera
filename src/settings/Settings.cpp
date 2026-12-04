@@ -78,6 +78,7 @@ void Settings_Load(const std::wstring& path)
     s.rotateRightKey = ReadKey(L"rotateRightKey", d.rotateRightKey);
     s.toggleViewKey = ReadKey(L"toggleViewKey", d.toggleViewKey);
     s.resetHeadingKey = ReadKey(L"resetHeadingKey", d.resetHeadingKey);
+    s.hideUiKey = ReadKey(L"hideUiKey", d.hideUiKey);
 
     s.rotateStep = ReadFloat(L"rotateStep", d.rotateStep, kRotateStepRange);
     s.keyRotateSpeed = ReadFloat(L"keyRotateSpeed", d.keyRotateSpeed, kKeyRotateSpeedRange);
@@ -129,6 +130,7 @@ void Settings_Save()
     WriteKey(L"rotateRightKey", s.rotateRightKey);
     WriteKey(L"toggleViewKey", s.toggleViewKey);
     WriteKey(L"resetHeadingKey", s.resetHeadingKey);
+    WriteKey(L"hideUiKey", s.hideUiKey);
 
     WriteFloat(L"rotateStep", s.rotateStep);
     WriteFloat(L"keyRotateSpeed", s.keyRotateSpeed);

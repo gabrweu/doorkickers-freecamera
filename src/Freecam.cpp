@@ -17,7 +17,7 @@
 
 // read by the loader without running the DLL
 DK2ML_PLUGIN_MANIFEST(1, "Free Camera", PLUGIN_VERSION, "era", "https://github.com/gabrweu/doorkickers-freecamera",
-                      113);
+                      114);
 
 bool g_windowOpen = false;
 
@@ -135,6 +135,7 @@ void OnFrame(const DK2ML_Event*, void*)
     if (game::Editing()) {
         g_windowOpen = false;
     }
+    HideUi_Update();
     HudButton_Update();
 
     // The window keeps only its own clicks and keys off the game, so the map and HUD work while it's open. The reset
@@ -228,22 +229,45 @@ void CollideWithBoundsPost(DK2ML_Regs* r, void*)
     }
 }
 
-// Camera::MoveToPoint_Add(this, const Vector3& pos): portrait clicks, selection cycling, focus points. It clamps pos to
-// m_bounds, so it gets the widened bounds too. While following, the follow moves the camera instead.
-bool g_inProfilesClicked = false;
-bool g_moveRouted = false; // the portrait click went through MoveToPoint_Add (1.12)
+// A game function that may queue a camera move inline (game/Game.h): the queued point is taken back out after it and
+// queued again through MoveToPoint_Add, which centers it, skips it while following and clamps it as the other camera
+// moves.
+struct MoveQueue {
+    int num;
+    int index;
+    Vector3 targets[game::kCameraMoveTargets];
+};
 
+struct InlineMove {
+    void* camera;
+    MoveQueue before;
+    bool boundsSwapped; // for the inline clamp
+    bool keepHeight; // the camera's height, not the one asked for
+    bool routed; // it went through MoveToPoint_Add after all (1.12)
+};
+
+InlineMove* g_activeMove = nullptr;
+
+// Camera::MoveToPoint_Add(this, const Vector3& pos): portrait clicks, selection cycling, focus points, the mission's
+// end. It clamps pos to m_bounds, so it gets the widened bounds too. While following, the follow moves the camera
+// instead.
 int MoveToPointPre(DK2ML_Regs* r, void*)
 {
+    static Vector3 level; // the original reads it after the callback returns
+
     void* camera = dk2ml::Arg<void*>(r, 0);
-    if (g_inProfilesClicked) {
-        g_moveRouted = true;
+    if (g_activeMove) {
+        g_activeMove->routed = true;
     }
     if (Camera_Following()) {
         return DK2ML_SKIP_ORIGINAL;
     }
 
     const Vector3* pos = dk2ml::Arg<const Vector3*>(r, 1);
+    if (g_activeMove && g_activeMove->keepHeight) {
+        level = {pos->x, game::Camera_m_pos(camera).y, pos->z};
+        pos = &level;
+    }
     dk2ml::SetArg(r, 1, Camera_CenterMoveTarget(camera, pos));
 
     r->scratch[0] = reinterpret_cast<uint64_t>(camera);
@@ -258,20 +282,6 @@ void MoveToPointPost(DK2ML_Regs* r, void*)
     }
 }
 
-// GameGUI::Profiles_Clicked(this, GUI::Item*, int): a trooper portrait. 1.13 moves the camera inline (game/Game.h),
-// so MoveToPointPre doesn't see it: the widened bounds go in for the inline clamp, and the queued point is taken back
-// out and queued again through MoveToPoint_Add, which centers it, skips it while following and clamps it as the
-// other camera moves.
-struct MoveQueue {
-    int num;
-    int index;
-    Vector3 targets[game::kCameraMoveTargets];
-};
-
-MoveQueue g_movesBefore = {};
-void* g_clickCamera = nullptr;
-bool g_clickBoundsSwapped = false;
-
 MoveQueue ReadMoves(void* camera)
 {
     MoveQueue q;
@@ -281,40 +291,75 @@ MoveQueue ReadMoves(void* camera)
     return q;
 }
 
-int ProfilesClickedPre(DK2ML_Regs*, void*)
+void BeginInlineMove(InlineMove* move, bool swapBounds, bool keepHeight)
 {
     void* client = game::GameClient();
-    g_clickCamera = client ? game::Camera(client) : nullptr;
-    g_inProfilesClicked = true;
-    g_moveRouted = false;
-    g_clickBoundsSwapped = false;
-    if (g_clickCamera) {
-        g_movesBefore = ReadMoves(g_clickCamera);
-        g_clickBoundsSwapped = Camera_SwapInCollisionBounds(g_clickCamera);
+    *move = {};
+    move->camera = client ? game::Camera(client) : nullptr;
+    move->keepHeight = keepHeight;
+    g_activeMove = move;
+    if (move->camera) {
+        move->before = ReadMoves(move->camera);
+        move->boundsSwapped = swapBounds && Camera_SwapInCollisionBounds(move->camera);
     }
+}
+
+void EndInlineMove(InlineMove* move)
+{
+    void* camera = move->camera;
+    if (!camera) {
+        g_activeMove = nullptr;
+        return;
+    }
+    if (move->boundsSwapped) {
+        Camera_RestoreCollisionBounds(camera);
+    }
+
+    MoveQueue after = ReadMoves(camera);
+    const MoveQueue& before = move->before;
+    bool changed = after.num != before.num || after.index != before.index ||
+                   memcmp(after.targets, before.targets, sizeof(after.targets)) != 0;
+    bool queuedInline = !move->routed && changed && after.num >= 1 && after.num <= game::kCameraMoveTargets;
+    if (queuedInline) {
+        Vector3 pos = after.targets[after.num - 1];
+        game::Camera_m_moveTargetsNum(camera) = after.num - 1; // the game's clear stays, as in 1.12
+        game::Camera_MoveToPoint_Add(camera, &pos); // still active, for keepHeight
+    }
+    g_activeMove = nullptr;
+}
+
+// GameGUI::Profiles_Clicked(this, GUI::Item*, int): a trooper portrait, inline since 1.13.
+InlineMove g_portraitMove = {};
+
+int ProfilesClickedPre(DK2ML_Regs*, void*)
+{
+    BeginInlineMove(&g_portraitMove, true, false);
     return DK2ML_CALL_ORIGINAL;
 }
 
 void ProfilesClickedPost(DK2ML_Regs*, void*)
 {
-    g_inProfilesClicked = false;
-    void* camera = g_clickCamera;
-    g_clickCamera = nullptr;
-    if (!camera) {
-        return;
+    EndInlineMove(&g_portraitMove);
+}
+
+// GameClient::OnMapEnd(this, const BitPacker&): the end point gets centered at the player's zoom, so it doesn't land
+// off-screen or fight ClampToMap, and the locked view's zoom stays. Its bounds stay stock: the rest of OnMapEnd (stats,
+// debrief) may read them as the map rectangle. Dormant, the move is stock.
+InlineMove g_mapEndMove = {};
+
+int OnMapEndPre(DK2ML_Regs*, void*)
+{
+    if (Camera_Engaged()) {
+        BeginInlineMove(&g_mapEndMove, false, true);
     }
-    if (g_clickBoundsSwapped) {
-        Camera_RestoreCollisionBounds(camera);
+    return DK2ML_CALL_ORIGINAL;
+}
+
+void OnMapEndPost(DK2ML_Regs*, void*)
+{
+    if (g_activeMove == &g_mapEndMove) {
+        EndInlineMove(&g_mapEndMove);
     }
-    MoveQueue after = ReadMoves(camera);
-    bool changed = after.num != g_movesBefore.num || after.index != g_movesBefore.index ||
-                   memcmp(after.targets, g_movesBefore.targets, sizeof(after.targets)) != 0;
-    if (g_moveRouted || !changed || after.num < 1 || after.num > game::kCameraMoveTargets) {
-        return;
-    }
-    Vector3 pos = after.targets[after.num - 1];
-    game::Camera_m_moveTargetsNum(camera) = after.num - 1; // the click's clear stays, as in 1.12
-    game::Camera_MoveToPoint_Add(camera, &pos);
 }
 
 bool g_inKeyboardEvents = false;
@@ -377,11 +422,6 @@ DK2ML_EXPORT int DK2ML_PluginInit(const DK2ML_API* api, const DK2ML_PluginInfo* 
         return 2;
     }
     g_collideInlined = !game::Camera_CollideWithBounds;
-    if (!game::GameClient_ConvertMapToScreenCoords &&
-        !(game::Math_ProjectToScreen && game::Camera_m_matProjection.Resolved())) {
-        api->Log("neither GameClient::ConvertMapToScreenCoords nor Math::ProjectToScreen in this game build");
-        return 2;
-    }
 
     using namespace game;
     bool subscribed = dk2ml::On(api, DK2ML_EVENT_FRAME, OnFrame) &&
@@ -401,10 +441,14 @@ DK2ML_EXPORT int DK2ML_PluginInit(const DK2ML_API* api, const DK2ML_PluginInfo* 
     if (!hooked) {
         return 3;
     }
-    bool portraitNames = GameGUI_Profiles_Clicked && Camera_m_moveTargets.Resolved() &&
-                         Camera_m_moveTargetsNum.Resolved() && Camera_m_moveTargetsIndex.Resolved();
-    if (!portraitNames || !dk2ml::Hook(api, GameGUI_Profiles_Clicked, ProfilesClickedPre, ProfilesClickedPost)) {
+    bool queueNames =
+        Camera_m_moveTargets.Resolved() && Camera_m_moveTargetsNum.Resolved() && Camera_m_moveTargetsIndex.Resolved();
+    if (!queueNames || !GameGUI_Profiles_Clicked ||
+        !dk2ml::Hook(api, GameGUI_Profiles_Clicked, ProfilesClickedPre, ProfilesClickedPost)) {
         api->Log("portrait clicks keep the stock camera move (names missing in this game build)");
+    }
+    if (!queueNames || !GameClient_OnMapEnd || !dk2ml::Hook(api, GameClient_OnMapEnd, OnMapEndPre, OnMapEndPost)) {
+        api->Log("the mission end keeps the stock camera move (names missing in this game build)");
     }
     Options_Register(api);
     MenuButton_Register(api);

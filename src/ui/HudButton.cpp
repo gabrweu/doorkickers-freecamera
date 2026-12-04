@@ -445,14 +445,15 @@ void UpdateWheels()
         }
     }
 
-    if ((game::Deploying() || game::Editing()) && HudButton_DialogOpen()) {
+    // hidden UI: a modal dialog nobody sees would hold the game's input
+    if ((game::Deploying() || game::Editing() || HideUi_Hidden()) && HudButton_DialogOpen()) {
         dk2ml::gui::Show(game::api, Item(kDialogItem), false);
     }
 
     if (!g_openWheel) {
         return;
     }
-    bool gameBusy = Freecam_GameMenuOpen() || game::Deploying() || game::Editing();
+    bool gameBusy = Freecam_GameMenuOpen() || game::Deploying() || game::Editing() || HideUi_Hidden();
     uint32_t pressed = *game::PointerState_m_buttonsJustDown & ~game::kMiddleButtonBit;
     bool pressedElsewhere = pressed != 0 && !g_hovered;
     if (gameBusy || pressedElsewhere) {

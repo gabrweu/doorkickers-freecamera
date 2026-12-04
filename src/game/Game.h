@@ -58,26 +58,25 @@ extern dk2ml::Fn<void(void* object)> RenderObject2D_UpdateRenderData;
 // Vector2 GameClient::ConvertMapToScreenCoords(Vector3) const: hidden result pointer, Vector3 passed as a pointer
 extern dk2ml::Fn<float*(const void* gameClient, float* result, const Vector3* point)>
     GameClient_ConvertMapToScreenCoords;
-// 1.13 has none of CollideWithBounds, RenderPaths and ConvertMapToScreenCoords (1.12 only):
+// Which of these LTCG inlines changes between builds: 1.12 has all three; 1.13 none; the 114 build of 2026-12-02 has
+// CollideWithBounds (called from Camera::Update) and RenderPaths but not ConvertMapToScreenCoords. Where inlined:
 // - CollideWithBounds is inlined into GameClient::UpdateCamera, its one caller, before UpdateCamera's
 //   Camera::UpdateViewMatrix call; nothing in UpdateCamera reads m_bounds before it.
 // - RenderPaths is inlined into GameRenderer::RenderSceneUI: every UpdateRenderData call there is the paths' own. The
 //   only thing after it that calls UpdateRenderData is RenderSniperTarget. The paths no longer project anything, so
 //   the status column's perspective correction (the ConvertMapToScreenCoords pair Icons.cpp evened out) is gone.
-// - ConvertMapToScreenCoords is Math::ProjectToScreen(point, m_camera.m_matProjection, m_camera.m_matView,
-//   m_viewport): Vector2 ProjectToScreen(const Vector3&, const Matrix&, const Matrix&, const int*), hidden result
-//   pointer.
 extern dk2ml::Fn<void(void* renderer)> GameRenderer_RenderSceneUI;
 extern dk2ml::Fn<void(void* renderer)> GameRenderer_RenderSniperTarget;
-extern dk2ml::Fn<float*(float* result, const Vector3* point, const void* projection, const void* view,
-                        const int* viewport)>
-    Math_ProjectToScreen;
 // void Camera::MoveToPoint_Add(const Vector3& pos): queues a camera position, clamped to m_bounds
 extern dk2ml::Fn<void(void* camera, const Vector3* pos)> Camera_MoveToPoint_Add;
 // void GameGUI::Profiles_Clicked(GUI::Item*, int): a trooper portrait. 1.12 calls MoveToPoint_Add from it; 1.13 has
 // it inline: clears the queued moves, then m_moveTargets[0] = (trooper x, camera height, trooper z) clamped to
 // m_bounds, and m_moveTargetsNum.
 extern dk2ml::Fn<void(void* gameGUI, void* item, int clicks)> GameGUI_Profiles_Clicked;
+// void GameClient::OnMapEnd(const BitPacker&): the mission's end. If the end point is near or past a side of the view,
+// it clears the queued moves and queues (x, max(m_minHeight, min(m_actualPos.y, 0.4 * (min.y + max.y))), z) clamped to
+// m_bounds, inline (114).
+extern dk2ml::Fn<void(void* gameClient, const void* bitPacker)> GameClient_OnMapEnd;
 // void GameClient::ReplaySkipTo(int time)
 extern dk2ml::Fn<void(void* gameClient, int time)> GameClient_ReplaySkipTo;
 // void GameInput::CheckKeyboardEvents(): the hotkeys; Esc calls OpenIngameMenu
@@ -168,6 +167,7 @@ inline bool WidgetsResolved()
 extern dk2ml::Global<void*> g_pGameClient;
 extern dk2ml::Global<void*> g_pGameGUI;
 extern dk2ml::Global<void*> g_pEditor;                        // null outside the editor
+extern dk2ml::Global<void*> g_pRenderer;
 extern dk2ml::Global<void*> Light_Client_g_pDirectionalLight; // the sun; may be null
 extern dk2ml::Global<uint8_t> Human_Client_typeList;          // LinkedList<Human_Client>
 extern dk2ml::Global<uint32_t> PointerState_m_buttonsDown;     // mouse button bits
@@ -218,7 +218,7 @@ extern dk2ml::Field<float> Camera_m_fov; // degrees
 extern dk2ml::Field<float> Camera_m_aspectRatio;
 extern dk2ml::Field<Bounds> Camera_m_bounds;
 extern dk2ml::Field<float> Camera_m_matView; // float[16], row-major [R | -R*pos]: use its address
-extern dk2ml::Field<float> Camera_m_matProjection; // float[16]: use its address
+extern dk2ml::Field<float> Camera_m_matProjection; // float[16], row-major, [14] = -1 (perspective): use its address
 extern dk2ml::TypeSize sizeof_Camera; // no vtable, safe to copy
 
 extern dk2ml::Field<uint8_t> GameRenderer_m_map; // GameRenderer::sMap
@@ -228,6 +228,9 @@ extern dk2ml::Field<float> GameRenderer_sMap_depthBounds; // float[2]: lowest an
 extern dk2ml::Field<uint8_t> GameRenderer_m_camera; // the frame's copy of the view camera
 extern dk2ml::Field<int> GameRenderer_m_viewport; // int[4] x y w h
 extern dk2ml::Field<uint32_t> GameRenderer_m_selectionTexture; // uint32_t[3]
+extern dk2ml::Field<uint8_t> GameRenderer_m_renderOptions; // GameRenderer::sRenderOptions
+extern dk2ml::Field<bool> sRenderOptions_gui; // false: RenderGUIItems draws nothing (ImGui is drawn after it)
+extern dk2ml::Field<bool> sRenderOptions_plans; // false: no paths, waypoints or world text (the replay's "hide UI")
 
 extern dk2ml::Field<uint32_t> RenderObject2D_texture;
 extern dk2ml::Field<bool> RenderObject2D_bNeedsUpdate;
@@ -301,6 +304,17 @@ inline bool Deploying()
 {
     void* gui = *g_pGameGUI;
     return gui && dk2ml::At<int>(gui, GameGUI_m_deploySlots.Offset() + List_DeploySlots_m_elements.Offset()) > 0;
+}
+
+// a flag in g_pRenderer->m_renderOptions; null without a renderer or the names
+inline bool* RenderOption(const dk2ml::Field<bool>& option)
+{
+    bool bound = g_pRenderer && GameRenderer_m_renderOptions.Resolved() && option.Resolved();
+    void* renderer = bound ? *g_pRenderer : nullptr;
+    if (!renderer) {
+        return nullptr;
+    }
+    return &dk2ml::At<bool>(renderer, GameRenderer_m_renderOptions.Offset() + option.Offset());
 }
 
 // The editor's orthographic camera replaces m_camera every frame, and it picks clicks with its own math.

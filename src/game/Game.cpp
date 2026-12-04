@@ -24,11 +24,10 @@ dk2ml::Fn<float*(const void*, float*, const Vector3*)> GameClient_ConvertMapToSc
 // 1.13
 dk2ml::Fn<void(void*)> GameRenderer_RenderSceneUI{"?RenderSceneUI@GameRenderer@@AEAAXXZ", dk2ml::Optional};
 dk2ml::Fn<void(void*)> GameRenderer_RenderSniperTarget{"?RenderSniperTarget@GameRenderer@@AEAAXXZ", dk2ml::Optional};
-dk2ml::Fn<float*(float*, const Vector3*, const void*, const void*, const int*)> Math_ProjectToScreen{
-    "?ProjectToScreen@Math@@YA?AVVector2@@AEBVVector3@@AEBVMatrix@@1PEBH@Z", dk2ml::Optional};
 dk2ml::Fn<void(void*, const Vector3*)> Camera_MoveToPoint_Add{"Camera::MoveToPoint_Add"};
 dk2ml::Fn<void(void*, void*, int)> GameGUI_Profiles_Clicked{"?Profiles_Clicked@GameGUI@@AEAAXPEAVItem@GUI@@H@Z",
                                                             dk2ml::Optional};
+dk2ml::Fn<void(void*, const void*)> GameClient_OnMapEnd{"GameClient::OnMapEnd", dk2ml::Optional};
 dk2ml::Fn<void(void*, int)> GameClient_ReplaySkipTo{"GameClient::ReplaySkipTo"};
 dk2ml::Fn<void(void*)> GameInput_CheckKeyboardEvents{"GameInput::CheckKeyboardEvents"};
 dk2ml::Fn<void(void*)> GameGUI_OpenIngameMenu{"GameGUI::OpenIngameMenu"};
@@ -47,7 +46,7 @@ dk2ml::Fn<void()> End{"ImGui::End"};
 dk2ml::Fn<bool(const char*, bool*)> Checkbox{"ImGui::Checkbox"};
 dk2ml::Fn<bool(const char*, int, void*, const void*, const void*, const char*, int)> SliderScalar{
     "ImGui::SliderScalar"};
-// 1.12 has only ButtonEx and SeparatorEx, 1.13 only Button and Separator: WidgetsResolved checks one of each pair
+// which of each pair survives inlining changes between builds: WidgetsResolved checks one of each
 dk2ml::Fn<bool(const char*, const ImVec2&)> Button{"ImGui::Button", dk2ml::Optional};
 dk2ml::Fn<bool(const char*, const ImVec2&, int)> ButtonEx{"ImGui::ButtonEx", dk2ml::Optional};
 dk2ml::Fn<void(const char*, ...)> Text{"ImGui::Text"};
@@ -90,6 +89,7 @@ dk2ml::Field<bool> ImGuiIO_WantCaptureKeyboard{"ImGuiIO", "WantCaptureKeyboard"}
 dk2ml::Global<void*> g_pGameClient{"g_pGameClient"};
 dk2ml::Global<void*> g_pGameGUI{"g_pGameGUI"};
 dk2ml::Global<void*> g_pEditor{"g_pEditor"};
+dk2ml::Global<void*> g_pRenderer{"g_pRenderer", dk2ml::Optional};
 dk2ml::Global<void*> Light_Client_g_pDirectionalLight{"?g_pDirectionalLight@Light_Client@@2PEBV1@EB"};
 dk2ml::Global<uint8_t> Human_Client_typeList{"?typeList@Human_Client@@2V?$LinkedList@VHuman_Client@@@@A"};
 dk2ml::Global<uint32_t> PointerState_m_buttonsDown{"?m_buttonsDown@PointerState@@0IA"};
@@ -132,7 +132,7 @@ dk2ml::Field<float> Camera_m_aspectRatio{"Camera", "m_aspectRatio"};
 dk2ml::TypeSize sizeof_Camera{"Camera"};
 dk2ml::Field<Bounds> Camera_m_bounds{"Camera", "m_bounds"};
 dk2ml::Field<float> Camera_m_matView{"Camera", "m_matView"};
-dk2ml::Field<float> Camera_m_matProjection{"Camera", "m_matProjection", dk2ml::Optional};
+dk2ml::Field<float> Camera_m_matProjection{"Camera", "m_matProjection"};
 dk2ml::Field<uint8_t> GameRenderer_m_map{"GameRenderer", "m_map"};
 dk2ml::Field<int> GameRenderer_sMap_width{"GameRenderer::sMap", "width"};
 dk2ml::Field<int> GameRenderer_sMap_height{"GameRenderer::sMap", "height"};
@@ -140,6 +140,9 @@ dk2ml::Field<float> GameRenderer_sMap_depthBounds{"GameRenderer::sMap", "depthBo
 dk2ml::Field<uint8_t> GameRenderer_m_camera{"GameRenderer", "m_camera"};
 dk2ml::Field<int> GameRenderer_m_viewport{"GameRenderer", "m_viewport"};
 dk2ml::Field<uint32_t> GameRenderer_m_selectionTexture{"GameRenderer", "m_selectionTexture"};
+dk2ml::Field<uint8_t> GameRenderer_m_renderOptions{"GameRenderer", "m_renderOptions", dk2ml::Optional};
+dk2ml::Field<bool> sRenderOptions_gui{"GameRenderer::sRenderOptions", "gui", dk2ml::Optional};
+dk2ml::Field<bool> sRenderOptions_plans{"GameRenderer::sRenderOptions", "plans", dk2ml::Optional};
 dk2ml::Field<uint32_t> RenderObject2D_texture{"RenderObject2D", "texture"};
 dk2ml::Field<bool> RenderObject2D_bNeedsUpdate{"RenderObject2D", "bNeedsUpdate"};
 dk2ml::Field<Vector3> RenderObject2D_origin{"RenderObject2D", "origin"};
