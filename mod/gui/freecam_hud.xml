@@ -7,7 +7,7 @@ Each toggle is two Buttons, one per state; the plugin shows the matching one. Th
 the button; six on radius 230, 28 degrees apart (160 to 20); two on radius 340 (100 and 80). The replay wheel: one
 slice over the button.
 The reset dialog copies menus.xml's #MessageBox_YesNo look, because that one reports through the game's own events.
-The follow slots (#dk2ml_freecam_follow_<i>) go onto the top-left trooper cards' portraits, next to the class badge.
+The follow slots (#dk2ml_freecam_follow_<i>) go into the top-left trooper cards' name rows, right of the portrait.
 The Callback actions do nothing without the plugin.
 -->
 <GUIItems>
@@ -363,9 +363,9 @@ The Callback actions do nothing without the plugin.
 	</Item>
 
 	<!-- Missions and replays: a follow badge per trooper card (HUD_Troop_Profile). The plugin moves slot i into card i.
-	     The slot has no size, so its origin is the badge's center: align="lb" origin="48 14" puts it along the
-	     portrait's bottom, just right of the class badge (#ClassIcon, align="lb", centered about 15 15 in). -->
-	<Item name="#dk2ml_freecam_follow_0" origin="48 14" align="lb" hidden="true">
+	     The slot has no size, so its origin is the badge's center (y up): align="lt" origin="103 -16" puts it in the
+	     name row (#NameHeader, the card's top 32), 4 right of the portrait (#PortraitBackground, 84 wide). -->
+	<Item name="#dk2ml_freecam_follow_0" origin="103 -16" align="lt" hidden="true">
 		<Button name="#dk2ml_freecam_follow_0_off" sizeX="30" sizeY="30" tooltip="Free Camera: follow this trooper">
 			<RenderObject2D texture="data/textures/hud/dk2ml_freecam_wheel_follow_off_normal.dds" scaleX="0.31" scaleY="0.31"/>
 			<OnHover>
@@ -395,7 +395,7 @@ The Callback actions do nothing without the plugin.
 			</OnClick>
 		</Button>
 	</Item>
-	<Item name="#dk2ml_freecam_follow_1" origin="48 14" align="lb" hidden="true">
+	<Item name="#dk2ml_freecam_follow_1" origin="103 -16" align="lt" hidden="true">
 		<Button name="#dk2ml_freecam_follow_1_off" sizeX="30" sizeY="30" tooltip="Free Camera: follow this trooper">
 			<RenderObject2D texture="data/textures/hud/dk2ml_freecam_wheel_follow_off_normal.dds" scaleX="0.31" scaleY="0.31"/>
 			<OnHover>
@@ -425,7 +425,7 @@ The Callback actions do nothing without the plugin.
 			</OnClick>
 		</Button>
 	</Item>
-	<Item name="#dk2ml_freecam_follow_2" origin="48 14" align="lb" hidden="true">
+	<Item name="#dk2ml_freecam_follow_2" origin="103 -16" align="lt" hidden="true">
 		<Button name="#dk2ml_freecam_follow_2_off" sizeX="30" sizeY="30" tooltip="Free Camera: follow this trooper">
 			<RenderObject2D texture="data/textures/hud/dk2ml_freecam_wheel_follow_off_normal.dds" scaleX="0.31" scaleY="0.31"/>
 			<OnHover>
@@ -455,7 +455,7 @@ The Callback actions do nothing without the plugin.
 			</OnClick>
 		</Button>
 	</Item>
-	<Item name="#dk2ml_freecam_follow_3" origin="48 14" align="lb" hidden="true">
+	<Item name="#dk2ml_freecam_follow_3" origin="103 -16" align="lt" hidden="true">
 		<Button name="#dk2ml_freecam_follow_3_off" sizeX="30" sizeY="30" tooltip="Free Camera: follow this trooper">
 			<RenderObject2D texture="data/textures/hud/dk2ml_freecam_wheel_follow_off_normal.dds" scaleX="0.31" scaleY="0.31"/>
 			<OnHover>
@@ -485,7 +485,7 @@ The Callback actions do nothing without the plugin.
 			</OnClick>
 		</Button>
 	</Item>
-	<Item name="#dk2ml_freecam_follow_4" origin="48 14" align="lb" hidden="true">
+	<Item name="#dk2ml_freecam_follow_4" origin="103 -16" align="lt" hidden="true">
 		<Button name="#dk2ml_freecam_follow_4_off" sizeX="30" sizeY="30" tooltip="Free Camera: follow this trooper">
 			<RenderObject2D texture="data/textures/hud/dk2ml_freecam_wheel_follow_off_normal.dds" scaleX="0.31" scaleY="0.31"/>
 			<OnHover>
@@ -515,7 +515,7 @@ The Callback actions do nothing without the plugin.
 			</OnClick>
 		</Button>
 	</Item>
-	<Item name="#dk2ml_freecam_follow_5" origin="48 14" align="lb" hidden="true">
+	<Item name="#dk2ml_freecam_follow_5" origin="103 -16" align="lt" hidden="true">
 		<Button name="#dk2ml_freecam_follow_5_off" sizeX="30" sizeY="30" tooltip="Free Camera: follow this trooper">
 			<RenderObject2D texture="data/textures/hud/dk2ml_freecam_wheel_follow_off_normal.dds" scaleX="0.31" scaleY="0.31"/>
 			<OnHover>
@@ -545,7 +545,7 @@ The Callback actions do nothing without the plugin.
 			</OnClick>
 		</Button>
 	</Item>
-	<Item name="#dk2ml_freecam_follow_6" origin="48 14" align="lb" hidden="true">
+	<Item name="#dk2ml_freecam_follow_6" origin="103 -16" align="lt" hidden="true">
 		<Button name="#dk2ml_freecam_follow_6_off" sizeX="30" sizeY="30" tooltip="Free Camera: follow this trooper">
 			<RenderObject2D texture="data/textures/hud/dk2ml_freecam_wheel_follow_off_normal.dds" scaleX="0.31" scaleY="0.31"/>
 			<OnHover>
@@ -575,7 +575,7 @@ The Callback actions do nothing without the plugin.
 			</OnClick>
 		</Button>
 	</Item>
-	<Item name="#dk2ml_freecam_follow_7" origin="48 14" align="lb" hidden="true">
+	<Item name="#dk2ml_freecam_follow_7" origin="103 -16" align="lt" hidden="true">
 		<Button name="#dk2ml_freecam_follow_7_off" sizeX="30" sizeY="30" tooltip="Free Camera: follow this trooper">
 			<RenderObject2D texture="data/textures/hud/dk2ml_freecam_wheel_follow_off_normal.dds" scaleX="0.31" scaleY="0.31"/>
 			<OnHover>
@@ -605,7 +605,7 @@ The Callback actions do nothing without the plugin.
 			</OnClick>
 		</Button>
 	</Item>
-	<Item name="#dk2ml_freecam_follow_8" origin="48 14" align="lb" hidden="true">
+	<Item name="#dk2ml_freecam_follow_8" origin="103 -16" align="lt" hidden="true">
 		<Button name="#dk2ml_freecam_follow_8_off" sizeX="30" sizeY="30" tooltip="Free Camera: follow this trooper">
 			<RenderObject2D texture="data/textures/hud/dk2ml_freecam_wheel_follow_off_normal.dds" scaleX="0.31" scaleY="0.31"/>
 			<OnHover>
@@ -635,7 +635,7 @@ The Callback actions do nothing without the plugin.
 			</OnClick>
 		</Button>
 	</Item>
-	<Item name="#dk2ml_freecam_follow_9" origin="48 14" align="lb" hidden="true">
+	<Item name="#dk2ml_freecam_follow_9" origin="103 -16" align="lt" hidden="true">
 		<Button name="#dk2ml_freecam_follow_9_off" sizeX="30" sizeY="30" tooltip="Free Camera: follow this trooper">
 			<RenderObject2D texture="data/textures/hud/dk2ml_freecam_wheel_follow_off_normal.dds" scaleX="0.31" scaleY="0.31"/>
 			<OnHover>
@@ -665,7 +665,7 @@ The Callback actions do nothing without the plugin.
 			</OnClick>
 		</Button>
 	</Item>
-	<Item name="#dk2ml_freecam_follow_10" origin="48 14" align="lb" hidden="true">
+	<Item name="#dk2ml_freecam_follow_10" origin="103 -16" align="lt" hidden="true">
 		<Button name="#dk2ml_freecam_follow_10_off" sizeX="30" sizeY="30" tooltip="Free Camera: follow this trooper">
 			<RenderObject2D texture="data/textures/hud/dk2ml_freecam_wheel_follow_off_normal.dds" scaleX="0.31" scaleY="0.31"/>
 			<OnHover>
@@ -695,7 +695,7 @@ The Callback actions do nothing without the plugin.
 			</OnClick>
 		</Button>
 	</Item>
-	<Item name="#dk2ml_freecam_follow_11" origin="48 14" align="lb" hidden="true">
+	<Item name="#dk2ml_freecam_follow_11" origin="103 -16" align="lt" hidden="true">
 		<Button name="#dk2ml_freecam_follow_11_off" sizeX="30" sizeY="30" tooltip="Free Camera: follow this trooper">
 			<RenderObject2D texture="data/textures/hud/dk2ml_freecam_wheel_follow_off_normal.dds" scaleX="0.31" scaleY="0.31"/>
 			<OnHover>
@@ -725,7 +725,7 @@ The Callback actions do nothing without the plugin.
 			</OnClick>
 		</Button>
 	</Item>
-	<Item name="#dk2ml_freecam_follow_12" origin="48 14" align="lb" hidden="true">
+	<Item name="#dk2ml_freecam_follow_12" origin="103 -16" align="lt" hidden="true">
 		<Button name="#dk2ml_freecam_follow_12_off" sizeX="30" sizeY="30" tooltip="Free Camera: follow this trooper">
 			<RenderObject2D texture="data/textures/hud/dk2ml_freecam_wheel_follow_off_normal.dds" scaleX="0.31" scaleY="0.31"/>
 			<OnHover>
@@ -755,7 +755,7 @@ The Callback actions do nothing without the plugin.
 			</OnClick>
 		</Button>
 	</Item>
-	<Item name="#dk2ml_freecam_follow_13" origin="48 14" align="lb" hidden="true">
+	<Item name="#dk2ml_freecam_follow_13" origin="103 -16" align="lt" hidden="true">
 		<Button name="#dk2ml_freecam_follow_13_off" sizeX="30" sizeY="30" tooltip="Free Camera: follow this trooper">
 			<RenderObject2D texture="data/textures/hud/dk2ml_freecam_wheel_follow_off_normal.dds" scaleX="0.31" scaleY="0.31"/>
 			<OnHover>

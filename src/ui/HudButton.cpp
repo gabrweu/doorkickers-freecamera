@@ -110,7 +110,7 @@ constexpr const char* kDialogYes = "#dk2ml_freecam_reset_yes";
 
 Wheel* g_openWheel = nullptr;
 
-// A follow badge on each top-left trooper card's portrait (mod/gui/freecam_hud.xml), slot i in card i; in missions and
+// A follow badge in each top-left trooper card's name row (mod/gui/freecam_hud.xml), slot i in card i; in missions and
 // replays (the HUD's replay button stays replay-only).
 constexpr int kCardSlots = 14; // GameGUI::Profiles_Init makes 14 cards
 

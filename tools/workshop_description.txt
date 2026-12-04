@@ -18,7 +18,7 @@ The first time, and after every update of this mod, the loader asks whether to r
 [*][b]Z / C[/b]: turn left / right
 [*][b]V[/b]: back to north-up, keeping the tilt
 [*][b]Caps Lock[/b]: flip between the locked view (north-up by default, slightly tilted; the HUD wheel's buttons turn it) and the unlocked view (your rotated/tilted one); each keeps its own zoom
-[*][b]H[/b]: hide / show the UI (HUD, paths, waypoints and map icons), e.g. for screenshots; menus still show
+[*][b]Y[/b]: hide / show the UI (HUD, paths, waypoints and map icons), e.g. for screenshots; menus still show
 [*][b]Camera button in the bottom bar[/b]: a wheel with the view toggle, 90° turns, north-up, tilt and a reset of the camera view; its outer row locks rotation or tilt for mouse drags (the button can be hidden in the settings)
 [*]The camera button in the Esc menu (Modloader 1.1 or later), or main menu > Modloader > Free Camera: settings
 [/list]
